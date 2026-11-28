@@ -83,6 +83,9 @@ export async function pensar(e: EntradaCerebro): Promise<SalidaCerebro> {
   const uso = { input: 0, output: 0, cache_read: 0, cache_write: 0, costo_usd: 0 };
   let stop: string | null = null;
   let textoFinal = "";
+  // Texto escrito en cualquier vuelta: si el modelo redacta la respuesta antes de usar una herramienta y después solo
+  // agrega una frase, la respuesta completa no se pierde (caso Marcos 28-nov: salió solo «Mucho gusto, Marcos.»)
+  const textos: string[] = [];
   let iter = 0;
 
   for (; iter < max; iter++) {
@@ -108,12 +111,14 @@ export async function pensar(e: EntradaCerebro): Promise<SalidaCerebro> {
     if (resp.stop_reason === "refusal") break;
 
     mensajes.push({ role: "assistant", content: resp.content as any });
+    const t = resp.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
+    if (t) textos.push(t);
 
     if (resp.stop_reason === "pause_turn") continue;
 
     const llamadas = resp.content.filter((b: any) => b.type === "tool_use") as any[];
     if (llamadas.length === 0 || resp.stop_reason !== "tool_use") {
-      textoFinal = resp.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
+      textoFinal = unirTextos(textos);
       break;
     }
 
@@ -144,4 +149,19 @@ export async function pensar(e: EntradaCerebro): Promise<SalidaCerebro> {
     uso: { ...uso, costo_usd: Math.round(uso.costo_usd * 1e5) / 1e5 },
     modelo,
   };
+}
+
+// Une el texto de todas las vueltas sin repetir: se descarta un trozo contenido en otro (el modelo a veces repite
+// la respuesta tras la herramienta) y se conservan en orden los demás.
+export function unirTextos(textos: string[]): string {
+  const norm = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+  const out: string[] = [];
+  textos.forEach((t, i) => {
+    const n = norm(t);
+    if (!n) return;
+    if (textos.some((o, j) => j !== i && norm(o).length > n.length && norm(o).includes(n))) return;
+    if (out.some((o) => norm(o) === n)) return;
+    out.push(t);
+  });
+  return out.join("\n\n").trim();
 }
