@@ -5,7 +5,16 @@
    (Claude + datos de Core) y responde con la voz del dispositivo (masculina, español latino si existe).
    La conversación vive en dir.director_chat (core_v89): es la misma en teléfono, tablet y computador,
    e incluye los mensajes proactivos (plan, pulsos, cierre) que llegan por aviso push (core_v90).
-   Usa los globales de app.js ($, rpc, sb, SB_URL, SB_KEY, ico, esc, toast, setActive, empty, ME, TITULOS). */
+   Usa el puente window.CORE que expone app.js (que vive encapsulado). */
+
+/* Puente a Core: app.js vive encapsulado y expone lo necesario en window.CORE */
+const _C = () => window.CORE || {};
+const rpc = (f, a) => _C().rpc(f, a);
+const ico = (k, n) => (_C().ico ? _C().ico(k, n) : "");
+const esc = (x) => (_C().esc ? _C().esc(x) : String(x ?? ""));
+const toast = (m, b) => _C().toast && _C().toast(m, b);
+const setActive = (r, t) => _C().setActive && _C().setActive(r, t);
+const empty = (...a) => (_C().empty ? _C().empty(...a) : "");
 
 const DV = {
   rec: null, escuchando: false, pensando: false, hablando: false, cola: [], voz: null, ultimoId: 0, montado: null,
@@ -45,7 +54,7 @@ function dvDispositivo() {
   if (/Mobi|Android|iPhone/i.test(u)) return "teléfono";
   return "computador";
 }
-const dvEsDueno = () => typeof ME !== "undefined" && ME && ME.rol === "dueno";
+const dvEsDueno = () => { const me = _C().ME; return !!me && me.rol === "dueno"; };
 const dvRuta = () => (location.hash.replace(/^#\/?/, "").split("?")[0] || "dashboard");
 // Pantalla actual para el Director: módulo, título visible e id del registro abierto
 function dvPantalla() {
@@ -253,11 +262,12 @@ async function dvEnviar(texto) {
   const w = document.createElement("div"); w.className = "dv-wait"; w.innerHTML = "<i></i><i></i><i></i>"; log?.appendChild(w); if (log) log.scrollTop = log.scrollHeight;
   DV.pensando = true; dvEstado("thinking", "Revisando Core…");
   try {
-    const { data: { session } } = await sb.auth.getSession();
+    const C = _C();
+    const { data: { session } } = await C.sb.auth.getSession();
     if (!session) throw new Error("Tu sesión expiró. Vuelve a entrar.");
-    const r = await fetch(`${SB_URL}/functions/v1/director`, {
+    const r = await fetch(`${C.SB_URL}/functions/v1/director`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${session.access_token}`, apikey: SB_KEY, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${session.access_token}`, apikey: C.SB_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ mensaje: texto, dispositivo: dvDispositivo(), pantalla: DV.montado?.classList.contains("panel") ? dvPantalla() : null }),
     });
     const j = await r.json().catch(() => ({}));
@@ -265,7 +275,7 @@ async function dvEnviar(texto) {
     w.remove(); DV.pensando = false;
     dvBurbuja("director", j.respuesta, new Date().toISOString(), j.herramientas);
     if (j.id) DV.visto = Math.max(DV.visto, j.id);
-    if (j.escrituras && typeof cargarAvisos === "function") cargarAvisos();
+    if (j.escrituras) _C().cargarAvisos?.();
     dvHablar(j.respuesta);
   } catch (e) {
     w.remove(); DV.pensando = false;
@@ -428,10 +438,13 @@ window.addEventListener("hashchange", () => {
   setTimeout(dvGlobal, 50);
 });
 // El micrófono de la barra superior abre el panel y empieza a escuchar, sin salir del módulo
+// «Hablar con el Director» del Directorio también abre el panel de Core (antes abría Claude)
 document.addEventListener("click", (e) => {
-  const a = e.target.closest && e.target.closest("a.dir-top");
-  if (!a || dvRuta().startsWith("director")) return;
-  e.preventDefault(); dvAbrirPanel(true);
+  if (!e.target.closest) return;
+  const a = e.target.closest("a.dir-top");
+  if (a && !dvRuta().startsWith("director")) { e.preventDefault(); dvAbrirPanel(true); return; }
+  const c = e.target.closest('#page a[href*="claude.ai/project"]');
+  if (c && dvEsDueno()) { e.preventDefault(); dvAbrirPanel(false); }
 });
 // Ctrl/⌘ + J abre o cierra el panel; Esc lo cierra
 document.addEventListener("keydown", (e) => {

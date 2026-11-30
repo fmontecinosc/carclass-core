@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.15.1";
+const VERSION = "2.15.2";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -2734,6 +2734,8 @@ async function render() {
   return (R[r] || R.dashboard)();
 }
 window.addEventListener("hashchange", () => (ME || /^#\/[ct]\//.test(location.hash)) && render());
+// Puente para módulos fuera de este archivo (director.js): solo lo necesario, la seguridad sigue en la base
+window.CORE = { get ME() { return ME; }, sb, SB_URL, SB_KEY, rpc, ico, esc, toast, setActive, empty, cargarAvisos: () => cargarAvisos() };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ME) cargarAvisos(); });
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") ME = null; if (ev === "PASSWORD_RECOVERY") recoverPassword(); });
 function recoverPassword() {
