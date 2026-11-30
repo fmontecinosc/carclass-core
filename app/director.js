@@ -440,5 +440,13 @@ document.addEventListener("keydown", (e) => {
 });
 // Al abrir un aviso del Director con la app ya abierta
 document.addEventListener("visibilitychange", () => { if (!document.hidden) dvRevisarNuevos(); });
+// App instalada: busca una versión nueva al abrir y al volver a la app; si llega, recarga una sola vez
+if ("serviceWorker" in navigator) {
+  const actualizar = () => navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+  let recargada = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (recargada) return; recargada = true; location.reload(); });
+  actualizar();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) actualizar(); });
+}
 setInterval(dvGlobal, 1500);
 setInterval(dvRevisarNuevos, 120000);
