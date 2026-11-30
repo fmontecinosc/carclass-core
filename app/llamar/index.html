@@ -75,7 +75,8 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 /* result bar */
 .res{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.05)}
 .resin{max-width:1180px;margin:auto;padding:10px 16px 12px}
-.btns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.btns{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.rb.del{color:var(--mute);border-style:dashed}
 .rb.mail{background:var(--navy);border-color:var(--navy);color:#fff}
 .rb{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:4px;padding:11px 6px;font-weight:600;font-size:14px;min-height:48px}
 .rb:hover{border-color:var(--navy)}
@@ -220,6 +221,7 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
     <button class="rb no" data-r="no">Sin interés</button>
     <button class="rb" data-r="bad">Número malo</button>
     <button class="rb mail" data-r="mail" title="Te dieron un correo: Claude redacta el correo y lo deja en tu Gmail">✉ Correo agente</button>
+    <button class="rb del" data-r="del" title="Ya es cliente, lo ve otro distribuidor, duplicada… Sale de la base de llamadas">Descartar</button>
    </div>
    <div class="rowx">
     <input class="note" id="note" placeholder="Qué dijo (opcional): quién atendió, GPS actual, flota, objeción…">
@@ -635,7 +637,7 @@ function renderCall(){
 }
 
 /* ---------- Registrar resultado ---------- */
-const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto',mail:'Contacto indirecto'};
+const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto',mail:'Contacto indirecto',del:'Descartado'};
 function curCo(){const id=ui.current||ui.queue[ui.idx];return id&&co(id)}
 function record(kind,extra={}){
  const c=curCo();if(!c)return;const d=today();const ct=phones(c)[0]||{};
@@ -646,11 +648,13 @@ function record(kind,extra={}){
  if(kind==='int'&&!nextDate)nextDate=nextBiz(d,2);
  if(kind==='bad'){patch.stage='Investigar';patch.readiness='Investigar teléfono'}
  if(kind==='no')patch.stage='Descartado';
+ if(kind==='del'){const cli=extra.reason==='Ya es cliente BlackGPS';patch.stage=cli?'Cliente':'Descartado';patch.bucket='archivo';patch.tags=[...new Set([...(c.tags||[]),'descartada','descarte:'+(extra.slug||'otro')])];if(cli)status='Cliente activo'}
  if(kind==='meet')patch.stage='Reunión';
  const reason=extra.reason||'';
- const call={id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status,interlocutor:extra.who||'',phone:ct.phone||'',notes:[note,extra.detail].filter(Boolean).join(' · '),reason,nextAction:extra.nextAction||(kind==='nc'?(t+1>=MAX_TRIES?'Nutrición: retomar en 60 días':'Reintentar llamada + WhatsApp'):kind==='int'?'Enviar información y pedir reunión':kind==='later'?'Llamar en la fecha acordada':''),nextDate:kind==='no'?'':nextDate,source:'BlackGPS Llamar',createdAt:new Date().toISOString()};
- const before={status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags,nextTime:c.nextTime||''};
- call.nextTime=(kind==='no'||kind==='bad')?'':(extra.time||'');
+ const call={id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status,interlocutor:extra.who||'',phone:ct.phone||'',notes:[note,extra.detail].filter(Boolean).join(' · '),reason,nextAction:extra.nextAction||(kind==='nc'?(t+1>=MAX_TRIES?'Nutrición: retomar en 60 días':'Reintentar llamada + WhatsApp'):kind==='int'?'Enviar información y pedir reunión':kind==='later'?'Llamar en la fecha acordada':''),nextDate:(kind==='no'||kind==='del')?'':nextDate,source:kind==='del'?'BlackGPS Llamar · descarte':'BlackGPS Llamar',createdAt:new Date().toISOString()};
+ const before={status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags||[],bucket:c.bucket||'',nextTime:c.nextTime||''};
+ if(kind==='del')call.coreSynced=true;
+ call.nextTime=(kind==='no'||kind==='bad'||kind==='del')?'':(extra.time||'');
  Object.assign(patch,{status,lastCallDate:d,nextDate:call.nextDate,nextTime:call.nextTime});
  if(call.notes)patch.notes=call.notes;
  const op={companyId:c.id,call,patch};
@@ -700,6 +704,10 @@ function onResult(kind){
  if(kind==='no'){
   const R=['Tiene proveedor y está conforme','Sin flota propia','No es prioridad','No califica (tamaño/rubro)','Otro'];
   sheet(`<h2>Sin interés</h2><p class="meta">Sale de la cola. Anota el motivo real, sin suponer.</p><div class="chips">${R.map(r=>`<button class="chip" data-r="${E(r)}">${E(r)}</button>`).join('')}</div>`,()=>{document.querySelectorAll('#sheet [data-r]').forEach(b=>b.onclick=()=>{record('no',{reason:b.dataset.r});close()})});return;
+ }
+ if(kind==='del'){
+  const R=[['cliente','Ya es cliente BlackGPS'],['distribuidor','Lo ve otro distribuidor'],['duplicada','Duplicada'],['no-existe','Cerró o no existe'],['fuera-icp','Fuera de perfil'],['otro','Otro']];
+  sheet(`<h2>Descartar ${E(c.name)}</h2><p class="meta">Sale de la cola y de los seguimientos, y no pasa al embudo de Core. Queda guardada en el archivo, así que se puede recuperar.</p><div class="chips">${R.map(([k,r])=>`<button class="chip" data-k="${k}" data-r="${E(r)}">${E(r)}</button>`).join('')}</div><div class="f" style="margin-top:12px"><label>Detalle (opcional)</label><input id="fx" placeholder="Ej. la atiende Juan Pérez de BlackGPS"></div>`,()=>{document.querySelectorAll('#sheet [data-k]').forEach(b=>b.onclick=()=>{const x=$('#fx').value.trim();record('del',{reason:b.dataset.r,slug:b.dataset.k,detail:'Descartada: '+b.dataset.r+(x?' · '+x:'')});close()})});return;
  }
  if(kind==='bad'){record('bad',{detail:'Número no corresponde o no existe'});return}
  if(kind==='mail'){mailSheet(c,{record:true});return}
@@ -793,7 +801,7 @@ $('#skip').onclick=()=>{if(ui.current){ui.current=null}else if(ui.queue.length){
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')close();
  if(ui.view!=='call'||$('#sheet').innerHTML||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
- const k={'1':'nc','2':'later','3':'int','4':'meet','5':'no','6':'bad','7':'mail'}[e.key];if(k)onResult(k);
+ const k={'1':'nc','2':'later','3':'int','4':'meet','5':'no','6':'bad','7':'mail','8':'del'}[e.key];if(k)onResult(k);
  if(e.key==='ArrowRight')$('#skip').click();
 });
 setInterval(async()=>{ // si un agente o CallHub cambió la base, la traigo cuando estoy quieto
