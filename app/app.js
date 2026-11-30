@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.13.2";
+const VERSION = "2.15.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -171,6 +171,11 @@ const I = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>',
+  send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>',
+  vol: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6M22 9l-5 6"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
 };
 const ico = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k] || I.dot}</svg>`;
 const tipoIco = { llamada: "call", correo: "mail", whatsapp: "chat", reunion: "meet", visita: "meet", nota: "note", sistema: "dot" };
@@ -258,7 +263,7 @@ function viewLogin(msg = "") {
 
 /* ---------- shell ---------- */
 const NAV = [
-  ["Dirección", [["directorio", "Directorio", "trophy", "dir"]], "dueno"],
+  ["Dirección", [["director", "Director", "mic"], ["directorio", "Directorio", "trophy", "dir"]], "dueno"],
   ["Análisis", [["dashboard", "Dashboard", "dash"], ["notificaciones", "Notificaciones", "bell", "avisos"]]],
   ["Comercial", [["llamar", "Llamar BlackGPS", "phone"], ["bandeja", "Bandeja", "inbox", "bandeja"], ["conversaciones", "Conversaciones", "chat", "conv"], ["embudo", "Embudo", "kanban"], ["agenda", "Agenda", "cal"], ["cotizaciones", "Cotizaciones", "doc"], ["tasaciones", "Tasaciones NOM", "car"], ["clientes", "Clientes", "users"]]],
   ["Catálogo", [["vehiculos", "Vehículos", "car"], ["herramientas", "Herramientas", "link"]]],
@@ -297,6 +302,7 @@ function shell() {
         <label class="linea-pick" title="Línea de negocio"><span class="ldot"></span><select id="linea-sel" aria-label="Línea de negocio">${LINEAS.filter(([k]) => !k || unidadesMias().includes(k)).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
         <form class="search" id="f-search" role="search">${ico("search", 16)}<input class="input" id="q" type="search" placeholder="Buscar cliente, RUT o teléfono" aria-label="Buscar cliente"></form>
         <button class="btn primary nl" id="nuevo">${ico("plus", 16)}<span>Nuevo lead</span></button>
+        ${ME.rol === "dueno" ? `<a class="btn ghost icon dir-top" href="#/director?hablar=1" aria-label="Hablar con el Director" title="Hablar con el Director">${ico("mic")}</a>` : ""}
         <button class="btn ghost icon" id="tema" aria-label="Cambiar tema claro u oscuro">${ico(tema() === "dark" ? "sun" : "moon")}</button>
         <a class="btn ghost icon bell" href="#/notificaciones" aria-label="Notificaciones">${ico("bell")}<span class="dot" id="bell-n" hidden></span></a>
       </header>
@@ -2721,7 +2727,7 @@ async function render() {
   const [r, a1, a2] = path.split("/");
   const params = new URLSearchParams(qs || "");
   window.scrollTo(0, 0);
-  const R = { llamar: () => { location.href = "/llamar/"; }, directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
+  const R = { llamar: () => { location.href = "/llamar/"; }, director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
     finanzas: () => viewFinanzas(params), flujo: () => viewFlujo(params), registro: () => viewRegistro(params), importar: viewImportar, equipo: viewEquipo, ayuda: () => viewAyuda(params) };
