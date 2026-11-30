@@ -144,6 +144,9 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 .pill{font-style:normal;font-size:11px;padding:1px 6px;border-radius:3px;background:var(--amb2);color:var(--goldtx)}
 .pill.ok{background:#e6f4ec;color:#1f6b43}
 #toDig{margin-top:14px}
+.mailb{margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--amb2);border:1px solid #f3d79c;border-radius:4px;padding:10px 12px}
+.mailb div{flex:1;min-width:180px}.mailb b{display:block;color:var(--ink);font-size:14px}.mailb small{color:var(--goldtx);font-size:12.5px}
+.mailb .prim{width:auto;text-decoration:none;padding:9px 14px;font-size:13.5px}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.guide{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
  .btns{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -545,6 +548,29 @@ function digLog(c,k){
  render();
 }
 
+/* ---------- Correo al decisor redactado por Claude ---------- */
+function mailBlock(c){
+ const dr=c.emailDraft,p=reqOpen(c,'correo');
+ if(dr&&dr.viewUrl&&dr.estado!=='enviado')return `<div class="mailb"><div><b>Correo listo para ${E(dr.to||'')}</b><small>${E(dr.subject||'')}</small></div><a class="prim amb" href="${E(dr.viewUrl)}" target="_blank" rel="noopener">Revisar y enviar en Gmail</a><button class="ghost" id="mailSent">Ya lo envié</button><button class="ghost" id="askMail">Otro</button></div>`;
+ if(p)return `<div class="mailb"><div><b>Claude está redactando el correo</b><small>Para ${E(p.to||'')} · queda en tu Gmail de BlackGPS como borrador</small></div></div>`;
+ return `<button class="ghost" id="askMail" style="margin-top:10px">✉ Me dieron un correo: pedir correo a Claude</button>`;
+}
+function mailSheet(c){
+ const ds=(c.decisores||[]).concat(c.contacts||[]).find(x=>x.email&&!/^(contacto|info|ventas)@/i.test(x.email))||{};
+ sheet(`<h2>Correo al decisor</h2><p class="meta">Claude lo redacta con el resumen de la empresa y lo deja como borrador en tu Gmail de BlackGPS, con tu firma. Tú lo revisas y lo envías.</p>
+  <div class="two"><div class="f"><label>Nombre</label><input id="mn" value="${E(ds.name||'')}"></div><div class="f"><label>Cargo</label><input id="mc" value="${E((ds.role||'').split('·')[0])}"></div></div>
+  <div class="f"><label>Correo</label><input id="me" type="email" value="${E(ds.email||'')}" placeholder="nombre@empresa.cl"></div>
+  <div class="f"><label>Qué pasó en la llamada (contexto para el correo)</label><textarea id="mx" rows="3">${E($('#note').value||c.notes||'')}</textarea></div>
+  <button class="prim amb" id="ok">Pedir correo a Claude</button>`,()=>{$('#ok').onclick=()=>{
+   const email=$('#me').value.trim(),name=$('#mn').value.trim(),role=$('#mc').value.trim(),ctx=$('#mx').value.trim();
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast('Revisa el correo');return}
+   push({companyId:c.id,contact:{name:name||email,role:role||'Decisor',email,phone:'',confirmed:true,source:'Llamada '+today()},
+     patch:{decisores:[{name:name||'',role:role||'',email,emailStatus:'confirmado',fuente:'Llamada '+today()}].concat((c.decisores||[]).filter(x=>x.email!==email))},
+     request:{id:'req-'+Date.now()+'-'+Math.floor(Math.random()*1000),type:'correo',companyId:c.id,company:c.name,to:email,toName:name,toRole:role,contexto:ctx,status:'pendiente',createdAt:new Date().toISOString()}});
+   close();toast('Pedido a Claude: correo para '+(name||email)+'. Queda en tu Gmail en la próxima hora.');render();
+  }});
+}
+
 /* ---------- Render: llamar ---------- */
 function renderCall(){
  const el=$('#vCall');const id=ui.current||ui.queue[ui.idx];const c=id&&co(id);
@@ -564,6 +590,7 @@ function renderCall(){
   <div class="who"><div><div class="p">${E(ct.name||'Sin nombre de contacto')}</div><div class="r">${E((ct.role||'').split('·')[0])}</div></div></div>
   ${ct.phone?`<a class="phone" href="tel:${E(digits(ct.phone).replace(/^56/,'+56'))}">${E(ct.phone)}</a>`:''}
   ${ph.length>1?`<div class="alt">Otros: ${ph.slice(1).map(x=>E(x.name||'')+' '+E(x.phone)).join(' · ')}</div>`:''}
+  ${mailBlock(c)}
   ${briefHTML(c)}
   <div class="why">
    ${c.pains?`<div><b>Dolor probable</b>${E(c.pains)}</div>`:''}
@@ -595,6 +622,8 @@ function renderCall(){
  </aside></div>`;
  $('#gk').onclick=()=>{ui.gk=!ui.gk;renderCall()};
  $('#toDig').onclick=()=>setChannel(c,'digital');
+ const am=$('#askMail');if(am)am.onclick=()=>mailSheet(c);
+ const ms=$('#mailSent');if(ms)ms.onclick=()=>{const d=today();push({companyId:c.id,call:{id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status:'Correo enviado',channel:'correo',interlocutor:(c.emailDraft||{}).to||'',phone:'',notes:(c.emailDraft||{}).subject||'',reason:'',nextAction:'Seguimiento día 3 con un dato nuevo',nextDate:nextBiz(d,3),source:'BlackGPS Llamar',createdAt:new Date().toISOString()},patch:{emailDraft:{...(c.emailDraft||{}),estado:'enviado',enviado:d}}});toast('Correo registrado. Seguimiento el '+human(nextBiz(d,3)));renderCall()};
  bindAsk(el,c);
  el.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const i=+b.dataset.o;ui.obj=ui.obj===i?null:i;renderCall()});
 }
