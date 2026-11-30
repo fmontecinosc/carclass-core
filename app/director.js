@@ -186,7 +186,9 @@ function dvHablar(texto) {
     const u = new SpeechSynthesisUtterance(t);
     if (!DV.voz) DV.voz = dvElegirVoz();
     if (DV.voz) u.voice = DV.voz;
-    u.lang = DV.voz?.lang || "es-CL"; u.rate = DV_TONO.rate; u.pitch = DV_TONO.pitch;
+    u.lang = DV.voz?.lang || "es-419"; u.rate = DV_TONO.rate;
+    // Si el dispositivo no tiene voz masculina, se baja más el tono para acercarla a una voz de hombre
+    u.pitch = DV.voz && DV_MASC.test(DV.voz.name) ? DV_TONO.pitch : 0.7;
     u.onend = sig; u.onerror = () => { DV.hablando = false; dvTrasHablar(); };
     speechSynthesis.speak(u);
   };
