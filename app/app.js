@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.13.1";
+const VERSION = "2.13.2";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -260,7 +260,7 @@ function viewLogin(msg = "") {
 const NAV = [
   ["Dirección", [["directorio", "Directorio", "trophy", "dir"]], "dueno"],
   ["Análisis", [["dashboard", "Dashboard", "dash"], ["notificaciones", "Notificaciones", "bell", "avisos"]]],
-  ["Comercial", [["bandeja", "Bandeja", "inbox", "bandeja"], ["conversaciones", "Conversaciones", "chat", "conv"], ["embudo", "Embudo", "kanban"], ["agenda", "Agenda", "cal"], ["cotizaciones", "Cotizaciones", "doc"], ["tasaciones", "Tasaciones NOM", "car"], ["clientes", "Clientes", "users"]]],
+  ["Comercial", [["llamar", "Llamar BlackGPS", "phone"], ["bandeja", "Bandeja", "inbox", "bandeja"], ["conversaciones", "Conversaciones", "chat", "conv"], ["embudo", "Embudo", "kanban"], ["agenda", "Agenda", "cal"], ["cotizaciones", "Cotizaciones", "doc"], ["tasaciones", "Tasaciones NOM", "car"], ["clientes", "Clientes", "users"]]],
   ["Catálogo", [["vehiculos", "Vehículos", "car"], ["herramientas", "Herramientas", "link"]]],
   ["Post-venta", [["tareas", "Tareas y postventa", "tasks", "tareas"]]],
   ["Finanzas", [["finanzas", "Resultados", "chart"], ["flujo", "Flujo de caja", "money"], ["registro", "Registro", "doc"], ["importar", "Importar", "dl"]], "fin"],
@@ -1985,6 +1985,9 @@ async function viewHerramientas() {
   const P = $("#page");
   P.innerHTML = `<div class="page-head"><div><h1>Herramientas</h1><p>Las herramientas que ya usas, enlazadas a Core. Se abren en una pestaña nueva.</p></div></div>
     <div class="grid2">
+      <section class="card tool" style="--c:var(--u-blackgps)"><div class="card-b" style="display:grid;gap:10px"><div class="row" style="align-items:center;gap:10px">${unidadPill("blackgps")}<h3>Llamar BlackGPS</h3></div>
+        <p class="muted" style="margin:0;font-size:13px">Cola de llamadas del día con resumen de cada empresa, guion, objeciones y vía correo + LinkedIn. Cada gestión pasa sola al Embudo de BlackGPS.</p>
+        <a class="btn primary" href="/llamar/" style="justify-self:start">${ico("phone", 15)} Abrir Llamar</a></div></section>
       <section class="card tool" style="--c:var(--u-carclass)"><div class="card-b" style="display:grid;gap:10px"><div class="row" style="align-items:center;gap:10px">${unidadPill("carclass")}<h3>Cotizador Carclass</h3></div>
         <p class="muted" style="margin:0;font-size:13px">Documentos formales del servicio: cotización, ingreso a taller y acta de entrega en PDF. Para cotizar y medir si el cliente abrió la cotización, usa <a href="#/cotizaciones">Cotizaciones</a> de Core, que guarda todo en la ficha.</p>
         <a class="btn primary" href="${TOOLS.cotizador}" target="_blank" rel="noopener" style="justify-self:start">${ico("link", 15)} Abrir cotizador</a></div></section>
@@ -2718,7 +2721,7 @@ async function render() {
   const [r, a1, a2] = path.split("/");
   const params = new URLSearchParams(qs || "");
   window.scrollTo(0, 0);
-  const R = { directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
+  const R = { llamar: () => { location.href = "/llamar/"; }, directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
     finanzas: () => viewFinanzas(params), flujo: () => viewFlujo(params), registro: () => viewRegistro(params), importar: viewImportar, equipo: viewEquipo, ayuda: () => viewAyuda(params) };
