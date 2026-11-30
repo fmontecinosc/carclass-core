@@ -75,7 +75,8 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 /* result bar */
 .res{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.05)}
 .resin{max-width:1180px;margin:auto;padding:10px 16px 12px}
-.btns{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.btns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.rb.mail{background:var(--navy);border-color:var(--navy);color:#fff}
 .rb{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:4px;padding:11px 6px;font-weight:600;font-size:14px;min-height:48px}
 .rb:hover{border-color:var(--navy)}
 .rb.meet{background:var(--amb);border-color:var(--amb);color:var(--ink);font-weight:700}
@@ -149,7 +150,8 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 .mailb .prim{width:auto;text-decoration:none;padding:9px 14px;font-size:13.5px}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.guide{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
- .btns{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .btns{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .rb{font-size:13px;padding:10px 4px}
  .name{font-size:28px}
  .search{order:5;max-width:none;flex-basis:100%}
  .tabs{margin-left:auto}
@@ -217,6 +219,7 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
     <button class="rb meet" data-r="meet">Reunión ✓</button>
     <button class="rb no" data-r="no">Sin interés</button>
     <button class="rb" data-r="bad">Número malo</button>
+    <button class="rb mail" data-r="mail" title="Te dieron un correo: Claude redacta el correo y lo deja en tu Gmail">✉ Correo agente</button>
    </div>
    <div class="rowx">
     <input class="note" id="note" placeholder="Qué dijo (opcional): quién atendió, GPS actual, flota, objeción…">
@@ -555,8 +558,9 @@ function mailBlock(c){
  if(p)return `<div class="mailb"><div><b>Claude está redactando el correo</b><small>Para ${E(p.to||'')} · queda en tu Gmail de BlackGPS como borrador</small></div></div>`;
  return `<button class="ghost" id="askMail" style="margin-top:10px">✉ Me dieron un correo: pedir correo a Claude</button>`;
 }
-function mailSheet(c){
- const ds=(c.decisores||[]).concat(c.contacts||[]).find(x=>x.email&&!/^(contacto|info|ventas)@/i.test(x.email))||{};
+function mailSheet(c,pre={}){
+ const nota=$('#note').value||'';const found=(nota.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)||[])[0];
+ const ds=found?{email:found,name:'',role:/flota/i.test(nota)?'Jefe de flota':''}:((c.decisores||[]).concat(c.contacts||[]).find(x=>x.email&&!/^(contacto|info|ventas)@/i.test(x.email))||{});
  sheet(`<h2>Correo al decisor</h2><p class="meta">Claude lo redacta con el resumen de la empresa y lo deja como borrador en tu Gmail de BlackGPS, con tu firma. Tú lo revisas y lo envías.</p>
   <div class="two"><div class="f"><label>Nombre</label><input id="mn" value="${E(ds.name||'')}"></div><div class="f"><label>Cargo</label><input id="mc" value="${E((ds.role||'').split('·')[0])}"></div></div>
   <div class="f"><label>Correo</label><input id="me" type="email" value="${E(ds.email||'')}" placeholder="nombre@empresa.cl"></div>
@@ -567,7 +571,9 @@ function mailSheet(c){
    push({companyId:c.id,contact:{name:name||email,role:role||'Decisor',email,phone:'',confirmed:true,source:'Llamada '+today()},
      patch:{decisores:[{name:name||'',role:role||'',email,emailStatus:'confirmado',fuente:'Llamada '+today()}].concat((c.decisores||[]).filter(x=>x.email!==email))},
      request:{id:'req-'+Date.now()+'-'+Math.floor(Math.random()*1000),type:'correo',companyId:c.id,company:c.name,to:email,toName:name,toRole:role,contexto:ctx,status:'pendiente',createdAt:new Date().toISOString()}});
-   close();toast('Pedido a Claude: correo para '+(name||email)+'. Queda en tu Gmail en la próxima hora.');render();
+   close();
+   if(pre.record){record('mail',{nextDate:nextBiz(today(),3),detail:'Correo pedido a Claude para '+(name||email),nextAction:'Seguimiento del correo a '+(name||email)});setTimeout(()=>toast('Pedido a Claude: correo para '+(name||email)+'. Te aviso cuando esté en tu Gmail.'),1800);return}
+   toast('Pedido a Claude: correo para '+(name||email)+'. Queda en tu Gmail en la próxima hora.');render();
   }});
 }
 
@@ -629,7 +635,7 @@ function renderCall(){
 }
 
 /* ---------- Registrar resultado ---------- */
-const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto'};
+const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto',mail:'Contacto indirecto'};
 function curCo(){const id=ui.current||ui.queue[ui.idx];return id&&co(id)}
 function record(kind,extra={}){
  const c=curCo();if(!c)return;const d=today();const ct=phones(c)[0]||{};
@@ -696,6 +702,7 @@ function onResult(kind){
   sheet(`<h2>Sin interés</h2><p class="meta">Sale de la cola. Anota el motivo real, sin suponer.</p><div class="chips">${R.map(r=>`<button class="chip" data-r="${E(r)}">${E(r)}</button>`).join('')}</div>`,()=>{document.querySelectorAll('#sheet [data-r]').forEach(b=>b.onclick=()=>{record('no',{reason:b.dataset.r});close()})});return;
  }
  if(kind==='bad'){record('bad',{detail:'Número no corresponde o no existe'});return}
+ if(kind==='mail'){mailSheet(c,{record:true});return}
 }
 
 /* ---------- Seguimientos ---------- */
@@ -786,7 +793,7 @@ $('#skip').onclick=()=>{if(ui.current){ui.current=null}else if(ui.queue.length){
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')close();
  if(ui.view!=='call'||$('#sheet').innerHTML||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
- const k={'1':'nc','2':'later','3':'int','4':'meet','5':'no','6':'bad'}[e.key];if(k)onResult(k);
+ const k={'1':'nc','2':'later','3':'int','4':'meet','5':'no','6':'bad','7':'mail'}[e.key];if(k)onResult(k);
  if(e.key==='ArrowRight')$('#skip').click();
 });
 setInterval(async()=>{ // si un agente o CallHub cambió la base, la traigo cuando estoy quieto
