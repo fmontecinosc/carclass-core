@@ -234,6 +234,36 @@ const KEY='sb_publishable_VnKb1ZyyP2Yk0DxTYCNSwA_gc1hVDrg';
 const META_CALLS=20, META_MEET=3, MAX_TRIES=4;
 const ME='Felipe Montecinos';
 const LS_AUTH='bgps.llamar.auth', LS_PEND='bgps.llamar.pending';
+/* Avisos: los seguimientos con hora se guardan en Carclass Core (core.recordatorios) y Core envía el push 10 min antes.
+   Usa la sesión de Core de este mismo navegador (app.carclass.cl). */
+const CORE='https://tvjpwwwnpchecolcsnxp.supabase.co', CORE_KEY='sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr', CORE_LS='sb-tvjpwwwnpchecolcsnxp-auth-token';
+async function coreSession(){
+ let store=null,raw=null;
+ for(const s of [localStorage,sessionStorage]){try{const v=s.getItem(CORE_LS);if(v){store=s;raw=v;break}}catch{}}
+ if(!raw)return null;
+ let ses;try{ses=JSON.parse(raw)}catch{return null}
+ if(ses&&ses.currentSession)ses=ses.currentSession;
+ if(!ses||!ses.access_token)return null;
+ if((ses.expires_at||0)>Date.now()/1000+60)return ses;
+ try{
+  const r=await fetch(CORE+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:CORE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ses.refresh_token})});
+  if(!r.ok)return null;const n=await r.json();
+  n.expires_at=n.expires_at||Math.floor(Date.now()/1000)+(+n.expires_in||3600);
+  store.setItem(CORE_LS,JSON.stringify(n));return n;
+ }catch{return null}
+}
+async function coreRpc(fn,args){const s=await coreSession();if(!s)throw new Error('sin-core');const r=await fetch(CORE+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CORE_KEY,Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error('core '+r.status);return r.json()}
+async function aviso(c,date,time,nota){
+ const clave='llamar:'+c.id;
+ try{
+  if(!time){await coreRpc('app_recordatorio_borrar',{p_prefijo:clave});return}
+  const cuando=new Date(date+'T'+time+':00');
+  const ct=phones(c)[0]||(c.contacts||[])[0]||{};
+  await coreRpc('app_recordatorio_guardar',{p_clave:clave,p_titulo:'Seguimiento '+time+' · '+c.name,p_cuerpo:['Llamar a '+(first(ct.name)||'la empresa'),ct.phone,nota].filter(Boolean).join(' · '),p_cuando:cuando.toISOString(),p_href:'#/llamar',p_unidad:'blackgps'});
+  const t10=new Date(cuando.getTime()-600000);
+  toast('Te aviso al celular a las '+t10.toTimeString().slice(0,5)+' · '+c.name);
+ }catch(e){if(time)toast(e.message==='sin-core'?'Para recibir el aviso, abre Core una vez en este navegador':'No pude programar el aviso; queda en Seguimientos')}
+}
 const ACTIVE=['Pendiente','No respondió','Contacto indirecto','Contacto directo','Interesado','Seguimiento','Sugerido',''];
 const EXCL=['Sin interés','Descartado','Cliente activo','Ganado','Archivo corporativo','Número incorrecto','Reunión agendada','Propuesta enviada','Negociación','Evaluación técnica','Revisar CRM'];
 
@@ -379,7 +409,7 @@ function buildQueue(){
 function followups(){
  const d=today();
  return db.companies.filter(c=>c.nextDate&&touched(c)&&c.channel!=='digital'&&!['Sin interés','Descartado','Archivo corporativo','Número incorrecto','Cliente activo'].includes(c.status))
-  .sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
+  .sort((a,b)=>(a.nextDate+(a.nextTime||'99')).localeCompare(b.nextDate+(b.nextTime||'99')));
 }
 
 /* ---------- Contenido comercial (playbook depurado: tuteo y solo cifras autorizadas) ---------- */
@@ -584,12 +614,14 @@ function record(kind,extra={}){
  if(kind==='meet')patch.stage='Reunión';
  const reason=extra.reason||'';
  const call={id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status,interlocutor:extra.who||'',phone:ct.phone||'',notes:[note,extra.detail].filter(Boolean).join(' · '),reason,nextAction:extra.nextAction||(kind==='nc'?(t+1>=MAX_TRIES?'Nutrición: retomar en 60 días':'Reintentar llamada + WhatsApp'):kind==='int'?'Enviar información y pedir reunión':kind==='later'?'Llamar en la fecha acordada':''),nextDate:kind==='no'?'':nextDate,source:'BlackGPS Llamar',createdAt:new Date().toISOString()};
- const before={status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags};
- Object.assign(patch,{status,lastCallDate:d,nextDate:call.nextDate});
+ const before={status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags,nextTime:c.nextTime||''};
+ call.nextTime=(kind==='no'||kind==='bad')?'':(extra.time||'');
+ Object.assign(patch,{status,lastCallDate:d,nextDate:call.nextDate,nextTime:call.nextTime});
  if(call.notes)patch.notes=call.notes;
  const op={companyId:c.id,call,patch};
  if(extra.who&&extra.saveWho)op.contact={name:extra.who,role:'Atendió llamada (cargo por confirmar)',phone:ct.phone||'',email:'',confirmed:true};
  push(op);
+ if(call.nextTime||before.nextTime){setTimeout(()=>aviso(c,call.nextDate,call.nextTime,note),2500)}
  ui.last={companyId:c.id,callId:call.id,before};
  $('#note').value='';ui.obj=null;ui.gk=false;
  if(ui.current){ui.current=null}else{ui.queue.splice(ui.idx,1);ui.doneToday=(ui.doneToday||0)+1;if(ui.idx>=ui.queue.length)ui.idx=0}
@@ -599,6 +631,7 @@ function record(kind,extra={}){
 function undo(){
  const l=ui.last;if(!l)return;
  push({companyId:l.companyId,undoCallId:l.callId,patch:l.before});
+ {const uc=co(l.companyId);if(uc)setTimeout(()=>aviso(uc,l.before.nextDate,l.before.nextTime||'',''),1500)}
  ui.queue.splice(ui.idx,0,l.companyId);ui.doneToday=Math.max(0,(ui.doneToday||1)-1);ui.last=null;
  $('#toast').innerHTML='';render();
 }
@@ -615,11 +648,11 @@ function onResult(kind){
   return;
  }
  if(kind==='later'){
-  sheet(`<h2>¿Cuándo lo llamas?</h2><div class="two"><div class="f"><label>Fecha</label><input type="date" id="fd" value="${nextBiz(today(),1)}"></div><div class="f"><label>Hora (opcional)</label><input type="time" id="fh" value="10:30"></div></div><div class="f"><label>Quién atendió</label><input id="fw" placeholder="Nombre y cargo"></div><button class="prim" id="ok">Guardar y siguiente</button>`,()=>{$('#ok').onclick=()=>{record('later',{nextDate:$('#fd').value,who:$('#fw').value.trim(),saveWho:!!$('#fw').value.trim(),detail:'Llamar a las '+$('#fh').value,nextAction:'Llamar '+$('#fh').value});close()}});return;
+  sheet(`<h2>¿Cuándo lo llamas?</h2><div class="two"><div class="f"><label>Fecha</label><input type="date" id="fd" value="${nextBiz(today(),1)}"></div><div class="f"><label>Hora · te aviso 10 min antes</label><input type="time" id="fh" value="10:30"></div></div><div class="f"><label>Quién atendió</label><input id="fw" placeholder="Nombre y cargo"></div><button class="prim" id="ok">Guardar y siguiente</button>`,()=>{$('#ok').onclick=()=>{const h=$('#fh').value;record('later',{nextDate:$('#fd').value,time:h,who:$('#fw').value.trim(),saveWho:!!$('#fw').value.trim(),detail:h?'Llamar a las '+h:'',nextAction:h?'Llamar '+h:'Llamar'});close()}});return;
  }
  if(kind==='int'){
   const link=waLink(ct.phone,waText(c,'int'));
-  sheet(`<h2>Interesado</h2><div class="f"><label>Con quién hablaste</label><input id="fw" value="${E(ct.name&&!/central/i.test(ct.name)?ct.name:'')}"></div><div class="f"><label>Próximo contacto</label><input type="date" id="fd" value="${nextBiz(today(),2)}"></div>${link?`<div class="waprev">${E(waText(c,'int'))}</div><a class="sec" style="display:block;text-align:center;text-decoration:none" href="${E(link)}" target="_blank" rel="noopener">Abrir WhatsApp de seguimiento</a>`:''}<button class="prim" id="ok" style="margin-top:10px">Guardar y siguiente</button>`,()=>{$('#ok').onclick=()=>{const w=$('#fw').value.trim();record('int',{nextDate:$('#fd').value,who:w,saveWho:!!w&&w!==ct.name});close()}});return;
+  sheet(`<h2>Interesado</h2><div class="f"><label>Con quién hablaste</label><input id="fw" value="${E(ct.name&&!/central/i.test(ct.name)?ct.name:'')}"></div><div class="two"><div class="f"><label>Próximo contacto</label><input type="date" id="fd" value="${nextBiz(today(),2)}"></div><div class="f"><label>Hora · aviso 10 min antes</label><input type="time" id="fh" value="10:30"></div></div>${link?`<div class="waprev">${E(waText(c,'int'))}</div><a class="sec" style="display:block;text-align:center;text-decoration:none" href="${E(link)}" target="_blank" rel="noopener">Abrir WhatsApp de seguimiento</a>`:''}<button class="prim" id="ok" style="margin-top:10px">Guardar y siguiente</button>`,()=>{$('#ok').onclick=()=>{const w=$('#fw').value.trim(),h=$('#fh').value;record('int',{nextDate:$('#fd').value,time:h,who:w,saveWho:!!w&&w!==ct.name,nextAction:h?'Llamar '+h+' · pedir reunión':'Enviar información y pedir reunión'});close()}});return;
  }
  if(kind==='meet'){
   sheet(`<h2>Reunión agendada</h2><div class="two"><div class="f"><label>Día</label><input type="date" id="fd" value="${A}"></div><div class="f"><label>Hora</label><input type="time" id="fh" value="10:00"></div></div><div class="two"><div class="f"><label>Duración</label><select id="fm"><option value="30">30 min</option><option value="45" selected>45 min</option><option value="60">60 min</option></select></div><div class="f"><label>Formato</label><select id="ff"><option>Presencial</option><option>Videollamada</option></select></div></div><div class="f"><label>Con quién</label><input id="fw" value="${E(ct.name&&!/central/i.test(ct.name)?ct.name:'')}"></div><div class="f"><label>Flota y dolor (lo que sepas)</label><input id="fx" placeholder="Ej. 18 camionetas, GPS actual sin soporte"></div><button class="prim amb" id="ok">Guardar y abrir Google Calendar</button><p class="meta" style="font-size:12px;margin-top:8px">Se abre el evento listo para guardar en tu calendario. Después, pasa la ficha a Asisma.</p>`,()=>{$('#ok').onclick=()=>{
@@ -640,7 +673,7 @@ function onResult(kind){
 function renderFu(){
  const d=today();const all=followups();
  const late=all.filter(c=>c.nextDate<=d),soon=all.filter(c=>c.nextDate>d&&c.nextDate<=addDays(d,7));
- const row=c=>`<div class="li" data-open="${E(c.id)}"><div class="when ${c.nextDate<d?'late':''}">${E(human(c.nextDate))}</div><div class="t"><b>${E(c.name)}</b><small>${E(c.status||'')}${(callsOf(c.id)[0]||{}).nextAction?' · '+E(callsOf(c.id)[0].nextAction):''}</small></div><button class="ghost">Abrir</button></div>`;
+ const row=c=>`<div class="li" data-open="${E(c.id)}"><div class="when ${c.nextDate<d?'late':''}">${E(human(c.nextDate))}${c.nextTime?'<br>'+E(c.nextTime):''}</div><div class="t"><b>${E(c.name)}</b><small>${E(c.status||'')}${(callsOf(c.id)[0]||{}).nextAction?' · '+E(callsOf(c.id)[0].nextAction):''}</small></div><button class="ghost">Abrir</button></div>`;
  $('#vFu').innerHTML=`<div class="sect">Para hoy o atrasados (${late.length})</div><div class="list">${late.map(row).join('')||'<div class="meta">Nada pendiente. Bien.</div>'}</div><div class="sect">Próximos 7 días (${soon.length})</div><div class="list">${soon.map(row).join('')||'<div class="meta">Sin seguimientos agendados.</div>'}</div>`;
  $('#vFu').querySelectorAll('[data-open]').forEach(r=>r.onclick=()=>openCo(r.dataset.open));
 }
