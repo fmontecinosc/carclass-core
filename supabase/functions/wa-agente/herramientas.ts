@@ -295,7 +295,8 @@ export interface CotGuardada { id: string; numero: string; total: number; vigenc
 
 // estado «enviada»: sale con el mensaje del asesor. «borrador» + aprobacion «pendiente»: espera el «aprobada» de Felipe.
 export async function guardarCotizacion(sql: Sql, conv: Conversacion, i: DatosCotIn,
-  op: { estado: "borrador" | "enviada"; aprobacion?: "pendiente" | null; autor: string; ahora?: Date }): Promise<CotGuardada> {
+  op: { estado: "borrador" | "enviada"; aprobacion?: "pendiente" | null; autor: string; ahora?: Date;
+        nueva?: boolean; cotizacionId?: string | null }): Promise<CotGuardada> {
   const ahora = op.ahora ?? new Date();
   const hoy = partesChile(ahora).fecha;
   const items = i.items.map((x) => ({ ...x, cantidad: Number(x.cantidad ?? 1), precio: Number(x.precio) }));
@@ -314,8 +315,11 @@ export async function guardarCotizacion(sql: Sql, conv: Conversacion, i: DatosCo
   conv.ficha = { ...conv.ficha, nombre: i.cliente_nombre, anio: i.anio, ...(datosCli.email ? { email: datosCli.email } : {}),
                  ...(datosCli.color ? { color: datosCli.color } : {}), ...(datosCli.patente ? { patente: datosCli.patente } : {}) };
   await sql`update wa.conversaciones set ficha = ${sql.json(conv.ficha as any)}, actualizado_en = now() where id = ${conv.id}::uuid`;
-  // Si en esta conversación ya hay una cotización abierta de los últimos 7 días, se actualiza (mismo número)
-  const abierta = conv.oportunidad_id ? await sql`
+  // Si en esta conversación ya hay una cotización abierta de los últimos 7 días, se actualiza (mismo número).
+  // nueva = otra cotización alternativa (p. ej. 4 y 8 micras por separado); cotizacionId = editar esa en concreto.
+  const abierta = op.cotizacionId ? await sql`
+    select id, numero, token from crm.cotizaciones where id = ${op.cotizacionId}::uuid and estado in ('borrador','enviada','vista')`
+    : op.nueva ? [] : conv.oportunidad_id ? await sql`
     select id, numero, token from crm.cotizaciones
     where oportunidad_id = ${conv.oportunidad_id}::uuid and unidad = 'carclass' and estado in ('borrador','enviada','vista')
       and fecha >= ${hoy}::date - 7

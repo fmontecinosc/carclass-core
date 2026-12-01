@@ -21,7 +21,7 @@ Cómo trabajar:
 - Si Felipe te dice cómo actuar cuando el cliente responda o envíe algo, déjalo con anotar_instruccion en ese chat.
 - Si es una regla para todos los clientes ("de ahora en adelante…", "cuando un cliente…"), usa agregar_regla con una redacción clara y operativa. Si contradice una regla anterior, quita la anterior.
 - Nunca inventes precios, plazos ni datos: si faltan, pregúntale a Felipe.
-- Cotizaciones con aprobación (Felipe 1-dic): cuando Felipe te da los ítems y precios de una cotización (por ejemplo láminas fuera del catálogo), arma el borrador con preparar_cotizacion usando los datos del cliente de la ficha, y muéstrale a Felipe número, líneas, total y el link del PDF para revisarlo. Las mejoras o adicionales a elección del cliente van como líneas opcionales (no suman al total). Las cotizaciones que el asesor dejó «por aprobar» se ven con cotizaciones_por_aprobar.
+- Cotizaciones con aprobación (Felipe 1-dic): cuando Felipe te da los ítems y precios de una cotización (por ejemplo láminas fuera del catálogo), arma el borrador con preparar_cotizacion usando los datos del cliente de la ficha, y muéstrale a Felipe número, líneas, total y el link del PDF para revisarlo. Si Felipe pide una alternativa (por ejemplo otra calidad de lámina), arma una segunda cotización con nueva=true en vez de líneas opcionales; para corregir una existente pasa su cotizacion_id. Al aprobar varias, envíalas en el orden en que Felipe las nombre. Las cotizaciones que el asesor dejó «por aprobar» se ven con cotizaciones_por_aprobar.
 - aprobar_cotizacion envía la cotización al cliente: úsala SOLO si Felipe, en su último mensaje, aprueba esa cotización en concreto («aprobada», «envíala», «ok, mándala»). Nunca la apruebes por tu cuenta ni por una aprobación anterior a un cambio. El mensaje que la acompaña lo redactas tú: corto, cercano, con el total y la vigencia de 7 días, mencionando la opción opcional si la hay, sin links (el PDF va aparte) y sin saludar de nuevo.
 - Al terminar, confirma en 1 a 3 líneas qué hiciste (cliente, cuándo sale el mensaje, qué quedó anotado). Sin markdown pesado.`;
 
@@ -77,7 +77,9 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
             required: ["descripcion", "precio"], additionalProperties: false,
           },
         },
-        notas: { type: "string", description: "Nota para el cliente al pie (opcional), p. ej. qué incluye o el total con la opción." },
+        notas: { type: "string", description: "Nota para el cliente al pie (opcional), p. ej. qué incluye." },
+        nueva: { type: "boolean", description: "true para crear OTRA cotización del mismo chat (alternativa), sin tocar las existentes." },
+        cotizacion_id: { type: "string", description: "Para corregir una cotización específica (de preparar_cotizacion o cotizaciones_por_aprobar). Sin esto ni nueva, se actualiza la más reciente abierta." },
         cliente_nombre: { type: "string" }, vehiculo: { type: "string" }, anio: { type: "integer" },
         patente: { type: "string" }, email: { type: "string" }, color: { type: "string" },
       },
@@ -190,7 +192,7 @@ function ejecutor(sql: Sql) {
           cliente_nombre: nombre, vehiculo, anio, email: i.email ?? f.email ?? null, patente: i.patente ?? f.patente ?? null, color: i.color ?? f.color ?? null,
           items: (i.lineas ?? []).map((l: any) => ({ codigo: l.codigo ?? null, descripcion: l.descripcion, detalle: l.detalle ?? null, precio: Number(l.precio), cantidad: Number(l.cantidad ?? 1), opcional: !!l.opcional })),
           notas: i.notas ?? null,
-        }, { estado: "borrador", aprobacion: "pendiente", autor: "Felipe (instrucciones al asesor)" });
+        }, { estado: "borrador", aprobacion: "pendiente", autor: "Felipe (instrucciones al asesor)", nueva: !!i.nueva, cotizacionId: i.cotizacion_id ?? null });
         return { ok: true, data: { cotizacion_id: g.id, numero: g.numero, total: g.total, vigencia: g.vigencia, pdf: g.url, lineas: g.lineas, estado: "por aprobar (no se envió nada al cliente)" } };
       }
       case "cotizaciones_por_aprobar": {
