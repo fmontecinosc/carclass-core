@@ -174,14 +174,73 @@ function dvElegirVoz() {
 const DV_TONO = { pitch: 0.82, rate: 0.97 };
 if (DV_TTS) { speechSynthesis.onvoiceschanged = () => { DV.voz = dvElegirVoz(); }; DV.voz = dvElegirVoz(); }
 
-function dvDesbloquearVoz() { // iOS exige que la primera locución nazca de un toque
+/* ---------- voz premium: Azure (función director-voz); si no hay clave o se agota, vuelve a la voz del teléfono ---------- */
+const DV_PREMIUM = [["es-CL-LorenzoNeural", "Lorenzo", "Chile"], ["es-MX-JorgeNeural", "Jorge", "México"], ["es-US-AlonsoNeural", "Alonso", "Latino EE. UU."]];
+const dvPremiumElegida = () => { try { return localStorage.getItem("cc_dir_voz_premium") || DV_PREMIUM[0][0]; } catch { return DV_PREMIUM[0][0]; } };
+const dvEfecto = () => { try { return localStorage.getItem("cc_dir_efecto") !== "0"; } catch { return true; } };
+// Efecto «asistente»: realce de presencia y un eco muy corto, sutil
+function dvCadenaAudio(el) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    DV.ctx = DV.ctx || new AC();
+    if (el._cadena) return;
+    const ctx = DV.ctx, src = ctx.createMediaElementSource(el);
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 110;
+    const pres = ctx.createBiquadFilter(); pres.type = "peaking"; pres.frequency.value = 2800; pres.Q.value = 0.9; pres.gain.value = 3;
+    const seco = ctx.createGain(); seco.gain.value = 0.9;
+    const eco = ctx.createDelay(0.2); eco.delayTime.value = 0.045;
+    const ecoG = ctx.createGain(); ecoG.gain.value = 0;
+    src.connect(hp); hp.connect(pres); pres.connect(seco); seco.connect(ctx.destination);
+    pres.connect(eco); eco.connect(ecoG); ecoG.connect(ctx.destination);
+    el._cadena = { ecoG };
+  } catch {}
+}
+async function dvHablarPremium(texto, forzada) {
+  const voz = forzada || dvPremiumElegida();
+  if (voz === "off" || (DV.premium === false && !forzada)) return false;
+  try {
+    const C = _C();
+    const { data: { session } } = await C.sb.auth.getSession();
+    if (!session) return false;
+    const r = await fetch(`${C.SB_URL}/functions/v1/director-voz`, { method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}`, apikey: C.SB_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ texto, voz }) });
+    if (r.status === 503) { DV.premium = false; return false; }      // aún sin clave de Azure
+    if (!r.ok) return false;                                           // límite del mes u otro error: voz del teléfono
+    const url = URL.createObjectURL(await r.blob());
+    if (!DV.hablando) { URL.revokeObjectURL(url); return true; }      // se canceló mientras llegaba
+    DV.premium = true;
+    const el = DV.audio || (DV.audio = new Audio());
+    el.crossOrigin = "anonymous";
+    dvCadenaAudio(el);
+    if (el._cadena) el._cadena.ecoG.gain.value = dvEfecto() ? 0.16 : 0;
+    if (DV.ctx?.state === "suspended") await DV.ctx.resume().catch(() => {});
+    el.src = url;
+    el.onended = () => { URL.revokeObjectURL(url); DV.hablando = false; dvTrasHablar(); };
+    el.onerror = () => { URL.revokeObjectURL(url); DV.hablando = false; dvTrasHablar(); };
+    await el.play();
+    return true;
+  } catch { return false; }
+}
+
+function dvDesbloquearVoz() { // iOS y Android exigen que el primer sonido nazca de un toque
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { DV.ctx = DV.ctx || new AC(); if (DV.ctx.state === "suspended") DV.ctx.resume(); } } catch {}
+  if (!DV.audio) { try { DV.audio = new Audio(); DV.audio.muted = true; DV.audio.play().catch(() => {}); DV.audio.muted = false; } catch {} }
   if (!DV_TTS || DV._desbloq) return;
   try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); DV._desbloq = true; } catch {}
 }
-function dvCallar() { if (DV_TTS) speechSynthesis.cancel(); DV.hablando = false; DV.cola = []; }
-function dvHablar(texto) {
-  if (!DV_TTS || !DV.conVoz || !texto) { dvTrasHablar(); return; }
+function dvCallar() { if (DV_TTS) speechSynthesis.cancel(); try { DV.audio?.pause(); } catch {} DV.hablando = false; DV.cola = []; }
+async function dvHablar(texto) {
+  if (!DV.conVoz || !texto) { dvTrasHablar(); return; }
   dvCallar();
+  DV.hablando = true; dvEstado("speaking", "Preparando la voz…");
+  if (await dvHablarPremium(texto)) { if (DV.hablando) dvEstado("speaking", "Hablando… toca el núcleo para detener."); return; }
+  if (!DV.hablando) return;
+  if (!DV_TTS) { DV.hablando = false; dvTrasHablar(); return; }
+  dvHablarDispositivo(texto);
+}
+function dvHablarDispositivo(texto) {
+  if (DV_TTS) speechSynthesis.cancel();
   const partes = texto.replace(/\s+/g, " ").match(/[^.!?;:]+[.!?;:]?/g)?.reduce((a, s) => {
     const t = s.trim(); if (!t) return a;
     if (a.length && (a[a.length - 1] + " " + t).length < 180) a[a.length - 1] += " " + t; else a.push(t);
@@ -296,7 +355,7 @@ async function dvMontar(cont, panel) {
       <div class="dv-t"><small>Carclass Group · Dirección</small><h2>Director General</h2><p id="dv-st">${DV_REPOSO()}</p></div>
       <div class="dv-tg">
         <button type="button" id="dv-voz" class="${DV.conVoz ? "on" : ""}">${ico(DV.conVoz ? "vol" : "mute", 14)}<span>${DV.conVoz ? "Voz activa" : "Voz apagada"}</span></button>
-        ${DV_TTS ? `<button type="button" id="dv-elegir">${ico("spark", 14)}<span>Elegir voz</span></button>` : ""}
+        <button type="button" id="dv-elegir">${ico("spark", 14)}<span>Elegir voz</span></button>
         ${DV_SR ? `<button type="button" id="dv-manos" class="${DV.manos ? "on" : ""}">${ico("chat", 14)}<span>${DV.manos ? "Conversación continua" : "Un turno a la vez"}</span></button>` : ""}
       </div>
     </section>
@@ -404,14 +463,23 @@ async function dvRevisarNuevos() {
 function dvModalVoz() {
   dvDesbloquearVoz();
   const vs = dvVoces();
-  if (!vs.length) { toast("Este dispositivo no tiene voces en español instaladas.", true); return; }
-  const act = (DV.voz || dvElegirVoz())?.name;
+  const act = (DV.voz || dvElegirVoz())?.name, prem = dvPremiumElegida();
   const orden = [...vs].sort((a, b) => (DV_MASC.test(b.name) - DV_MASC.test(a.name)) * 2 + (dvLatino(b) - dvLatino(a)) || a.lang.localeCompare(b.lang));
   const fondo = document.createElement("div");
   fondo.style.cssText = "position:fixed;inset:0;background:rgba(3,23,15,.6);z-index:999;display:grid;place-items:center;padding:16px";
   fondo.innerHTML = `<div class="card" style="width:min(440px,100%);max-height:80dvh;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden">
     <div class="card-h"><h3>Voz del Director</h3></div>
-    <div style="overflow:auto;padding:8px 16px;display:grid;gap:6px">${orden.map((v, i) => `<label style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line,#e6e2d8);border-radius:12px;cursor:pointer">
+    <div style="overflow:auto;padding:8px 16px;display:grid;gap:6px">
+    <small class="faint" style="font-weight:700;letter-spacing:.08em;text-transform:uppercase">Voz premium · Azure${DV.premium === false ? " (falta la clave)" : ""}</small>
+    ${DV_PREMIUM.map(([id, n, pais]) => `<label style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid #c9a85c;border-radius:12px;cursor:pointer">
+      <input type="radio" name="dvp" value="${id}" ${prem === id ? "checked" : ""}><span style="flex:1"><b style="font-size:14px">${n}</b><br><small class="faint">${pais} · masculina · natural</small></span>
+      <button type="button" class="btn sm" data-pp="${id}">${ico("vol", 13)} Probar</button></label>`).join("")}
+    <label style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line,#e6e2d8);border-radius:12px;cursor:pointer">
+      <input type="radio" name="dvp" value="off" ${prem === "off" ? "checked" : ""}><span style="flex:1"><b style="font-size:14px">Usar la voz del teléfono</b><br><small class="faint">Elige abajo cuál</small></span></label>
+    <label style="display:flex;gap:10px;align-items:center;padding:6px 8px;font-size:13px"><input type="checkbox" id="dvp-ef" ${dvEfecto() ? "checked" : ""}> Efecto asistente (presencia y eco corto)</label>
+    <small class="faint" style="font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-top:6px">Voces del teléfono · respaldo</small>
+    ${vs.length ? "" : `<small class="faint">Este dispositivo no tiene voces en español.</small>`}
+    ${orden.map((v, i) => `<label style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line,#e6e2d8);border-radius:12px;cursor:pointer">
       <input type="radio" name="dvv" value="${i}" ${v.name === act ? "checked" : ""}><span style="flex:1"><b style="font-size:14px">${esc(v.name.replace(/Microsoft |Google | Online \(Natural\)/g, ""))}</b><br><small class="faint">${esc(v.lang)}${dvLatino(v) ? " · latino" : ""}${DV_MASC.test(v.name) ? " · masculina" : ""}${/natural|neural|premium|enhanced|mejorad|online/i.test(v.name) ? " · alta calidad" : ""}</small></span>
       <button type="button" class="btn sm" data-p="${i}">${ico("vol", 13)} Probar</button></label>`).join("")}</div>
     <div class="card-b" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="dvv-c">Cancelar</button><button class="btn primary" id="dvv-g">Usar esta voz</button></div></div>`;
@@ -424,9 +492,22 @@ function dvModalVoz() {
     const v = orden[+b.dataset.p], u = new SpeechSynthesisUtterance("Buenos días, Felipe. Todo en orden. Tienes dos alertas por revisar y la primera llamada es a las nueve.");
     u.voice = v; u.lang = v.lang; u.rate = DV_TONO.rate; u.pitch = DV_TONO.pitch; speechSynthesis.speak(u);
   });
+  const MUESTRA = "Buenos días, Felipe. Todo en orden. Tienes dos alertas por revisar y la primera llamada es a las nueve.";
+  fondo.querySelectorAll("[data-pp]").forEach((b) => b.onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation(); dvCallar(); dvDesbloquearVoz();
+    try { localStorage.setItem("cc_dir_efecto", fondo.querySelector("#dvp-ef").checked ? "1" : "0"); } catch {}
+    DV.hablando = true; b.disabled = true;
+    const ok = await dvHablarPremium(MUESTRA, b.dataset.pp);
+    b.disabled = false;
+    if (!ok) { DV.hablando = false; toast(DV.premium === false ? "Falta cargar la clave de Azure en Core." : "La voz premium no respondió; prueba de nuevo.", true); }
+  });
   fondo.querySelector("#dvv-g").onclick = () => {
     const sel = fondo.querySelector("input[name=dvv]:checked");
-    if (sel) { const v = orden[+sel.value]; DV.voz = v; try { localStorage.setItem("cc_dir_voz_nombre", v.name); } catch {} toast("Voz guardada en este dispositivo"); }
+    if (sel) { const v = orden[+sel.value]; DV.voz = v; try { localStorage.setItem("cc_dir_voz_nombre", v.name); } catch {} }
+    const p = fondo.querySelector("input[name=dvp]:checked");
+    try { if (p) localStorage.setItem("cc_dir_voz_premium", p.value); localStorage.setItem("cc_dir_efecto", fondo.querySelector("#dvp-ef").checked ? "1" : "0"); } catch {}
+    if (p && p.value !== "off") DV.premium = null; // vuelve a intentar la voz premium
+    toast("Voz guardada en este dispositivo");
     cerrar();
   };
 }
