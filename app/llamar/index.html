@@ -82,8 +82,9 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 .rb:hover{border-color:var(--navy)}
 .rb.meet{background:var(--amb);border-color:var(--amb);color:var(--ink);font-weight:700}
 .rb.no{color:var(--bad)}
-.rowx{display:flex;gap:8px;margin-top:8px;align-items:center}
-.note{flex:1;border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:16px}
+.rowx{display:flex;gap:8px;margin-top:8px;align-items:flex-end}
+.note{flex:1;border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:16px;font-family:inherit;line-height:1.4;resize:none;min-height:46px;max-height:40vh;overflow-y:auto}
+.hist details summary{cursor:pointer;list-style:none}.hist details summary::-webkit-details-marker{display:none}.hist .more{color:var(--goldtx);font-weight:600;white-space:nowrap}.hist details[open] .more{display:none}.hist .full{white-space:pre-wrap;margin-top:4px}
 .ghost{background:none;border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:14px;color:var(--mute)}
 /* sheet */
 .sheet{position:fixed;inset:0;z-index:50;background:rgba(10,15,30,.55);display:grid;place-items:end center}
@@ -224,7 +225,7 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
     <button class="rb del" data-r="del" title="Ya es cliente, lo ve otro distribuidor, duplicada… Sale de la base de llamadas">Descartar</button>
    </div>
    <div class="rowx">
-    <input class="note" id="note" placeholder="Qué dijo (opcional): quién atendió, GPS actual, flota, objeción…">
+    <textarea class="note" id="note" rows="1" placeholder="Qué dijo (opcional): quién atendió, GPS actual, flota, objeción…"></textarea>
     <button class="ghost" id="skip">Saltar →</button>
    </div>
   </div>
@@ -514,7 +515,7 @@ function renderDig(){
   <div class="pos"><span>Correo + LinkedIn</span><span>${c.nextDate?'Próximo toque: '+E(human(c.nextDate)):''}</span></div>
   <h1 class="name">${E(c.name)}</h1><div class="meta">${E([c.sector,c.location].filter(Boolean).join(' · '))}</div>
   ${briefHTML(c)}
-  ${hist.length?`<div class="hist"><ul>${hist.map(k=>`<li><b>${E(human(k.date))}</b> · ${E(k.status)}${k.notes?' — '+E(String(k.notes).slice(0,120)):''}</li>`).join('')}</ul></div>`:''}
+  ${histHTML(hist)}
   <button class="sec" id="toCall">Pasar a llamadas</button>
  </article>
  <aside class="steps">
@@ -580,8 +581,22 @@ function mailSheet(c,pre={}){
 }
 
 /* ---------- Render: llamar ---------- */
+function histHTML(hist){
+ if(!hist.length)return '';
+ return `<div class="hist"><ul>${hist.map(k=>{const n=String(k.notes||'');const h=`<b>${E(human(k.date))}</b> · ${E(k.status)}`;
+  if(!n)return `<li>${h}</li>`;
+  if(n.length<=140)return `<li>${h} — <span style="white-space:pre-wrap">${E(n)}</span></li>`;
+  return `<li><details><summary>${h} — ${E(n.slice(0,140))}… <span class="more">ver todo</span></summary><div class="full">${E(n)}</div></details></li>`}).join('')}</ul></div>`;
+}
+/* Borrador de la nota: se guarda por empresa mientras escribes, sobrevive a recargas y a "Saltar" */
+const DRAFT='bgps.llamar.borradores';
+function drafts(){try{return JSON.parse(localStorage.getItem(DRAFT)||'{}')}catch(e){return {}}}
+function setDraft(id,v){if(!id)return;const d=drafts();if(v&&v.trim())d[id]=v;else delete d[id];try{localStorage.setItem(DRAFT,JSON.stringify(d))}catch(e){}}
+function growNote(){const t=$('#note');t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,window.innerHeight*0.4)+'px'}
+function loadNote(){const id=ui.current||ui.queue[ui.idx];const t=$('#note');if(t.dataset.for!==String(id)){t.value=(id&&drafts()[id])||'';t.dataset.for=id||''}growNote()}
 function renderCall(){
  const el=$('#vCall');const id=ui.current||ui.queue[ui.idx];const c=id&&co(id);
+ loadNote();
  $('#resBar').classList.toggle('hidden',!c||ui.view!=='call');
  if(!c){el.innerHTML='<div class="empty"><h2>Cola del día terminada</h2><p>'+(ui.doneToday||0)+' empresas trabajadas hoy. Revisa los seguimientos o busca una empresa arriba.</p><button class="sec" style="max-width:260px" id="rebuild">Armar más llamadas</button></div>';$('#rebuild').onclick=()=>{const d=today();if(db.queues)delete db.queues[d];buildQueue();render()};return}
  const ph=phones(c);const ct=ph[0]||(c.contacts||[])[0]||{};const n=first(ct.name);
@@ -603,9 +618,9 @@ function renderCall(){
   <div class="why">
    ${c.pains?`<div><b>Dolor probable</b>${E(c.pains)}</div>`:''}
    ${c.goal?`<div><b>Objetivo de esta llamada</b>${E(c.goal)}</div>`:''}
-   ${c.notes?`<div><b>Última nota</b>${E(String(c.notes).slice(0,280))}</div>`:''}
+   ${c.notes?`<div><b>Última nota</b><span style="white-space:pre-wrap">${E(String(c.notes))}</span></div>`:''}
   </div>
-  ${hist.length?`<div class="hist"><ul>${hist.map(k=>`<li><b>${E(human(k.date))}</b> · ${E(k.status)}${k.notes?' — '+E(String(k.notes).slice(0,120)):''}</li>`).join('')}</ul></div>`:''}
+  ${histHTML(hist)}
   <details><summary>Ficha completa</summary>
    <div class="why">${c.description?`<div><b>A qué se dedica</b>${E(c.description)}</div>`:''}${c.size?`<div><b>Tamaño</b>${E(c.size)}</div>`:''}
    ${(c.contacts||[]).map(x=>`<div><b>${E(x.name||'Contacto')}</b>${E([x.role,x.phone,x.email].filter(Boolean).join(' · '))}</div>`).join('')}
@@ -662,7 +677,7 @@ function record(kind,extra={}){
  push(op);
  if(call.nextTime||before.nextTime){setTimeout(()=>aviso(c,call.nextDate,call.nextTime,note),2500)}
  ui.last={companyId:c.id,callId:call.id,before};
- $('#note').value='';ui.obj=null;ui.gk=false;
+ setDraft(c.id,'');$('#note').value='';$('#note').dataset.for='';ui.obj=null;ui.gk=false;
  if(ui.current){ui.current=null}else{ui.queue.splice(ui.idx,1);ui.doneToday=(ui.doneToday||0)+1;if(ui.idx>=ui.queue.length)ui.idx=0}
  toast(status+' · '+c.name,true);
  render();
@@ -797,6 +812,7 @@ function toast(t,withUndo){
  if(withUndo)$('#undo').onclick=undo;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',7000);
 }
 document.querySelectorAll('[data-r]').forEach(b=>{if(b.closest('.btns'))b.onclick=()=>onResult(b.dataset.r)});
+$('#note').addEventListener('input',()=>{setDraft($('#note').dataset.for,$('#note').value);growNote()});
 $('#skip').onclick=()=>{if(ui.current){ui.current=null}else if(ui.queue.length){ui.queue.push(ui.queue.splice(ui.idx,1)[0])}ui.obj=null;ui.gk=false;render()};
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')close();
