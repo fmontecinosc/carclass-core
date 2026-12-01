@@ -306,10 +306,13 @@ export async function pdfCotizacion(d: DatosCot): Promise<Uint8Array> {
     // Línea opcional (mejora o adicional a elección del cliente): se muestra con su precio, pero no suma al total
     const textoDet = [l.opcional ? "Opcional, no incluido en el total." : null, l.descripcion ?? null].filter(Boolean).join(" ");
     const det = textoDet ? partir(textoDet, reg, 8.3, wN - 20).slice(0, 4) : [];
-    const alto = 26 + det.length * 10.5;
+    // Nombre en hasta 2 líneas (los nombres largos se cortaban: «laterales y» sin «luneta»)
+    const nom = partir(l.nombre, neg, 10.5, wN - 18).slice(0, 2);
+    const extra = (Math.max(nom.length, 1) - 1) * 12.5;
+    const alto = 26 + extra + det.length * 10.5;
     if (i % 2 === 1) page.drawRectangle({ x: M, y: y - alto, width: W, height: alto, color: FONDO });
-    txt(partir(l.nombre, neg, 10.5, wN - 18)[0] ?? l.nombre, xN + 9, y - 15, 10.5, neg);
-    det.forEach((t, k) => txt(t, xN + 9, y - 27 - k * 10.5, 8.3, reg, GRIS));
+    (nom.length ? nom : [l.nombre]).forEach((t, k) => txt(t, xN + 9, y - 15 - k * 12.5, 10.5, neg));
+    det.forEach((t, k) => txt(t, xN + 9, y - 27 - extra - k * 10.5, 8.3, reg, GRIS));
     der(String(l.cantidad), xC + wC - 9, y - 15, 10, reg);
     der(clp(l.precio), xP + wP - 9, y - 15, 10, reg);
     if (l.opcional) der("Opcional", xT + wT - 9, y - 15, 9.5, reg, GRIS);
