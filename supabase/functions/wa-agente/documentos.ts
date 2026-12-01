@@ -274,7 +274,7 @@ function serviciosDe(lineas: LineaCot[]): string[] {
     if (/ppf|gloss|xtreme|ultimate|stealth|film/.test(n)) s.add("PPF");
     if (/cer[aá]mic/.test(n)) s.add("Sellado cerámico");
     if (/l[aá]min/.test(n)) s.add("Láminas de seguridad");
-    if (/detail|pulid|interior/.test(n)) s.add("Detailing");
+    if (/detail|pulid/.test(n) || (/interior/.test(n) && !/ppf|film/.test(n))) s.add("Detailing"); // «PPF interior» es PPF, no detailing
   }
   const orden = ["PPF", "Sellado cerámico", "Láminas de seguridad", "Detailing"];
   const r = orden.filter((o) => s.has(o));
