@@ -5,6 +5,8 @@
 // Solo el dueño puede usarlo (JWT de Supabase Auth + core.usuarios.rol = 'dueno').
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
+import { guardarCotizacion, moverACotizado, type Conversacion } from "./herramientas.ts";
+import { enviarTexto, enviarDocumento, pausa } from "./kapso.ts";
 
 type Sql = ReturnType<typeof postgres>;
 const TZ = "America/Santiago";
@@ -19,6 +21,8 @@ Cómo trabajar:
 - Si Felipe te dice cómo actuar cuando el cliente responda o envíe algo, déjalo con anotar_instruccion en ese chat.
 - Si es una regla para todos los clientes ("de ahora en adelante…", "cuando un cliente…"), usa agregar_regla con una redacción clara y operativa. Si contradice una regla anterior, quita la anterior.
 - Nunca inventes precios, plazos ni datos: si faltan, pregúntale a Felipe.
+- Cotizaciones con aprobación (Felipe 1-dic): cuando Felipe te da los ítems y precios de una cotización (por ejemplo láminas fuera del catálogo), arma el borrador con preparar_cotizacion usando los datos del cliente de la ficha, y muéstrale a Felipe número, líneas, total y el link del PDF para revisarlo. Las mejoras o adicionales a elección del cliente van como líneas opcionales (no suman al total). Las cotizaciones que el asesor dejó «por aprobar» se ven con cotizaciones_por_aprobar.
+- aprobar_cotizacion envía la cotización al cliente: úsala SOLO si Felipe, en su último mensaje, aprueba esa cotización en concreto («aprobada», «envíala», «ok, mándala»). Nunca la apruebes por tu cuenta ni por una aprobación anterior a un cambio. El mensaje que la acompaña lo redactas tú: corto, cercano, con el total y la vigencia de 7 días, mencionando la opción opcional si la hay, sin links (el PDF va aparte) y sin saludar de nuevo.
 - Al terminar, confirma en 1 a 3 líneas qué hiciste (cliente, cuándo sale el mensaje, qué quedó anotado). Sin markdown pesado.`;
 
 const HERRAMIENTAS: Anthropic.Tool[] = [
@@ -50,6 +54,49 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     name: "cancelar_seguimientos",
     description: "Cancela los seguimientos pendientes de un chat.",
     input_schema: { type: "object", properties: { conversacion_id: { type: "string" } }, required: ["conversacion_id"], additionalProperties: false },
+  },
+  {
+    name: "preparar_cotizacion",
+    description: "Arma (o actualiza) la cotización Carclass del chat en borrador por aprobar, con las líneas y precios que dio Felipe, y genera su PDF. No envía nada al cliente. Nombre, auto, año, patente y correo se toman de la ficha si no se indican.",
+    input_schema: {
+      type: "object",
+      properties: {
+        conversacion_id: { type: "string" },
+        lineas: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              descripcion: { type: "string", description: "Nombre del ítem tal como se verá en la cotización." },
+              detalle: { type: "string", description: "Detalle breve bajo el nombre (opcional)." },
+              precio: { type: "integer", description: "CLP con IVA, por unidad." },
+              cantidad: { type: "integer" },
+              opcional: { type: "boolean", description: "Mejora o adicional a elección del cliente: no suma al total." },
+              codigo: { type: "string", description: "Código del catálogo, si corresponde." },
+            },
+            required: ["descripcion", "precio"], additionalProperties: false,
+          },
+        },
+        notas: { type: "string", description: "Nota para el cliente al pie (opcional), p. ej. qué incluye o el total con la opción." },
+        cliente_nombre: { type: "string" }, vehiculo: { type: "string" }, anio: { type: "integer" },
+        patente: { type: "string" }, email: { type: "string" }, color: { type: "string" },
+      },
+      required: ["conversacion_id", "lineas"], additionalProperties: false,
+    },
+  },
+  {
+    name: "cotizaciones_por_aprobar",
+    description: "Cotizaciones en borrador que esperan la aprobación de Felipe (de cualquier chat), con número, cliente, total, líneas y link del PDF.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "aprobar_cotizacion",
+    description: "Envía al cliente por WhatsApp el mensaje y el PDF de una cotización por aprobar, y la marca enviada. Solo con aprobación explícita de Felipe en su último mensaje. Requiere la ventana de 24 h abierta.",
+    input_schema: {
+      type: "object",
+      properties: { cotizacion_id: { type: "string" }, mensaje: { type: "string", description: "Texto que acompaña al PDF." } },
+      required: ["cotizacion_id", "mensaje"], additionalProperties: false,
+    },
   },
   {
     name: "listar_reglas",
@@ -125,6 +172,65 @@ function ejecutor(sql: Sql) {
       case "cancelar_seguimientos": {
         const r = await sql`update wa.seguimientos set estado = 'cancelado' where conversacion_id = ${i.conversacion_id}::uuid and estado = 'pendiente' returning id`;
         return { ok: true, data: { cancelados: r.length } };
+      }
+      case "preparar_cotizacion": {
+        const c: any = (await sql`select * from wa.conversaciones where id = ${i.conversacion_id}::uuid`)[0];
+        if (!c) return { ok: false, error: "No existe ese chat" };
+        if (c.unidad && c.unidad !== "carclass") return { ok: false, error: `El chat es de ${c.unidad}; este cotizador es de Carclass` };
+        const f: any = c.ficha ?? {};
+        const nombre = String(i.cliente_nombre ?? f.nombre ?? c.nombre ?? "").trim();
+        const vehiculo = String(i.vehiculo ?? [f.marca, f.modelo].filter(Boolean).join(" ")).trim();
+        const anio = Number(i.anio ?? f.anio ?? 0);
+        const faltan = [!nombre && "nombre", !vehiculo && "marca y modelo", !(anio > 1950) && "año"].filter(Boolean);
+        if (faltan.length) return { ok: false, error: `Faltan datos: ${faltan.join(", ")}. Pídeselos a Felipe.` };
+        if (!c.oportunidad_id) return { ok: false, error: "El chat no tiene oportunidad en Core; asígnale la línea Carclass primero." };
+        const conv: Conversacion = { id: c.id, estado: c.estado, unidad: c.unidad, flujo: c.flujo, oportunidad_id: c.oportunidad_id,
+          empresa_id: c.empresa_id, nombre: c.nombre, telefono_norm: c.telefono_norm, ficha: f };
+        const g = await guardarCotizacion(sql, conv, {
+          cliente_nombre: nombre, vehiculo, anio, email: i.email ?? f.email ?? null, patente: i.patente ?? f.patente ?? null, color: i.color ?? f.color ?? null,
+          items: (i.lineas ?? []).map((l: any) => ({ codigo: l.codigo ?? null, descripcion: l.descripcion, detalle: l.detalle ?? null, precio: Number(l.precio), cantidad: Number(l.cantidad ?? 1), opcional: !!l.opcional })),
+          notas: i.notas ?? null,
+        }, { estado: "borrador", aprobacion: "pendiente", autor: "Felipe (instrucciones al asesor)" });
+        return { ok: true, data: { cotizacion_id: g.id, numero: g.numero, total: g.total, vigencia: g.vigencia, pdf: g.url, lineas: g.lineas, estado: "por aprobar (no se envió nada al cliente)" } };
+      }
+      case "cotizaciones_por_aprobar": {
+        const filas = await sql`
+          select q.id, q.numero, q.total, q.pdf_url, q.items, q.creado_en, c.id conversacion_id, coalesce(c.ficha->>'nombre', c.nombre) cliente, c.ventana_hasta
+          from crm.cotizaciones q left join lateral (select * from wa.conversaciones w where w.oportunidad_id = q.oportunidad_id order by w.creado_en desc limit 1) c on true
+          where q.estado = 'borrador' and q.items->>'aprobacion' = 'pendiente' order by q.creado_en desc limit 10`;
+        return { ok: true, data: filas.map((q: any) => ({ cotizacion_id: q.id, numero: q.numero, cliente: q.cliente, conversacion_id: q.conversacion_id, total: q.total,
+          lineas: (q.items?.lineas ?? []).map((l: any) => `${l.nombre} · $${Number(l.precio).toLocaleString("es-CL")}${l.opcional ? " (opcional)" : ""}`),
+          pdf: q.pdf_url, creada: fmt(q.creado_en), ventana_abierta: !!q.ventana_hasta && new Date(q.ventana_hasta) > new Date(), ventana_hasta: fmt(q.ventana_hasta) })) };
+      }
+      case "aprobar_cotizacion": {
+        const q: any = (await sql`select * from crm.cotizaciones where id = ${i.cotizacion_id}::uuid`)[0];
+        if (!q) return { ok: false, error: "No existe esa cotización" };
+        if (q.estado !== "borrador") return { ok: false, error: `La cotización ${q.numero} ya está ${q.estado}` };
+        if (!q.pdf_url) return { ok: false, error: "La cotización no tiene PDF; vuelve a prepararla" };
+        const c: any = (await sql`select * from wa.conversaciones where oportunidad_id = ${q.oportunidad_id}::uuid order by creado_en desc limit 1`)[0];
+        if (!c?.wa_usuario) return { ok: false, error: "No encontré el chat de WhatsApp de esa cotización" };
+        if (!c.ventana_hasta || new Date(c.ventana_hasta) <= new Date()) {
+          return { ok: false, error: `La ventana de 24 h está cerrada (${fmt(c.ventana_hasta)}). Envía el PDF desde el teléfono: ${q.pdf_url}` };
+        }
+        const pnid = c.phone_number_id || (await sql`select valor from wa.config where clave = 'phone_number_id'`)[0]?.valor;
+        const texto = String(i.mensaje ?? "").trim();
+        if (texto) {
+          const { wamid } = await enviarTexto(pnid, c.wa_usuario, texto);
+          await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en) values (${wamid}, ${c.id}::uuid, 'saliente_api', 'text', ${texto}, now())`;
+          await pausa(1500, 2500);
+        }
+        const nombreArchivo = decodeURIComponent(String(q.pdf_url).split("/").pop() ?? `Cotizacion ${q.numero}.pdf`);
+        const { wamid } = await enviarDocumento(pnid, c.wa_usuario, q.pdf_url, nombreArchivo);
+        await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en)
+                  values (${wamid}, ${c.id}::uuid, 'saliente_api', 'document', ${`[Documento] ${nombreArchivo} · ${q.pdf_url}`}, now())`;
+        await sql`update crm.cotizaciones set estado = 'enviada', enviada_en = now(),
+                    items = items || ${sql.json({ aprobacion: "aprobada", aprobada_en: new Date().toISOString() } as any)} where id = ${q.id}::uuid`;
+        await sql`update wa.conversaciones set ultima_salida = now() where id = ${c.id}::uuid`;
+        if (q.oportunidad_id) {
+          await moverACotizado(sql, q.oportunidad_id, q.numero, Number(q.total), "Felipe (instrucciones al asesor)");
+          await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: q.oportunidad_id, tipo: "whatsapp", resultado: "enviado", nota: `Cotización ${q.numero} aprobada por Felipe y enviada en PDF. ${texto}` } as any)}, 'Agente IA')`;
+        }
+        return { ok: true, data: { enviada: q.numero, cliente: c.ficha?.nombre ?? c.nombre, documento: nombreArchivo } };
       }
       case "listar_reglas": {
         const reglas = await leerReglas(sql);

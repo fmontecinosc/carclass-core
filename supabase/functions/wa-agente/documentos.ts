@@ -260,7 +260,7 @@ export async function pdfPpf(d: DatosPpf): Promise<Uint8Array> {
 }
 
 // Cotización Carclass (cerámico, láminas, paquetes, etc.): misma estética, con líneas, neto, IVA y total
-export interface LineaCot { nombre: string; descripcion?: string | null; cantidad: number; precio: number }
+export interface LineaCot { nombre: string; descripcion?: string | null; cantidad: number; precio: number; opcional?: boolean }
 export interface DatosCot { numero: string; fecha: string; vigencia: string; cliente: string | null; vehiculo: string | null; lineas: LineaCot[]; total: number; notas?: string | null;
   email?: string | null; telefono?: string | null; anio?: string | null; color?: string | null; patente?: string | null }
 
@@ -303,14 +303,17 @@ export async function pdfCotizacion(d: DatosCot): Promise<Uint8Array> {
     { x: xP, w: wP, t: "PRECIO", der: true }, { x: xT, w: wT, t: "TOTAL", der: true },
   ]);
   for (const [i, l] of d.lineas.entries()) {
-    const det = l.descripcion ? partir(l.descripcion, reg, 8.3, wN - 20).slice(0, 4) : [];
+    // Línea opcional (mejora o adicional a elección del cliente): se muestra con su precio, pero no suma al total
+    const textoDet = [l.opcional ? "Opcional, no incluido en el total." : null, l.descripcion ?? null].filter(Boolean).join(" ");
+    const det = textoDet ? partir(textoDet, reg, 8.3, wN - 20).slice(0, 4) : [];
     const alto = 26 + det.length * 10.5;
     if (i % 2 === 1) page.drawRectangle({ x: M, y: y - alto, width: W, height: alto, color: FONDO });
     txt(partir(l.nombre, neg, 10.5, wN - 18)[0] ?? l.nombre, xN + 9, y - 15, 10.5, neg);
     det.forEach((t, k) => txt(t, xN + 9, y - 27 - k * 10.5, 8.3, reg, GRIS));
     der(String(l.cantidad), xC + wC - 9, y - 15, 10, reg);
     der(clp(l.precio), xP + wP - 9, y - 15, 10, reg);
-    der(clp(l.precio * l.cantidad), xT + wT - 9, y - 15, 10.5, neg);
+    if (l.opcional) der("Opcional", xT + wT - 9, y - 15, 9.5, reg, GRIS);
+    else der(clp(l.precio * l.cantidad), xT + wT - 9, y - 15, 10.5, neg);
     y -= alto;
     page.drawLine({ start: { x: M, y }, end: { x: M + W, y }, thickness: 0.6, color: LINEA });
   }

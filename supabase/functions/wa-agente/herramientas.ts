@@ -121,7 +121,7 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
   },
   {
     name: "crear_cotizacion",
-    description: "Crea (o actualiza, si ya hay una abierta en esta conversación) la cotización de Carclass en Core con los ítems y precios que ya obtuviste de las herramientas. Genera el PDF de la cotización, que se envía al cliente por WhatsApp después de tu mensaje. Devuelve número y vigencia. Exige nombre y apellido del cliente, marca y modelo, y año: si falta alguno, devuelve qué falta y no cotiza; pídelo al cliente en un solo mensaje.",
+    description: "Crea (o actualiza, si ya hay una abierta en esta conversación) la cotización de Carclass en Core con los ítems y precios que ya obtuviste de las herramientas. Genera el PDF de la cotización, que se envía al cliente por WhatsApp después de tu mensaje. Devuelve número y vigencia. Si algún ítem no está en el catálogo (precio dado por Felipe en la ficha) o la ficha pide aprobación de Felipe, la cotización queda «por aprobar»: no se envía hasta que Felipe la apruebe. Exige nombre y apellido del cliente, marca y modelo, y año: si falta alguno, devuelve qué falta y no cotiza; pídelo al cliente en un solo mensaje.",
     input_schema: {
       type: "object",
       properties: {
@@ -140,12 +140,14 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
               descripcion: { type: "string" },
               precio: { type: "integer", description: "CLP con IVA." },
               cantidad: { type: "integer" },
+              opcional: { type: "boolean", description: "Mejora o adicional a elección del cliente: se muestra con su precio pero no suma al total." },
             },
             required: ["descripcion", "precio"],
             additionalProperties: false,
           },
         },
         notas: { type: "string" },
+        requiere_aprobacion: { type: "boolean", description: "true si Felipe pidió aprobar esta cotización antes de enviarla. También queda por aprobar sola si algún ítem no tiene código del catálogo." },
       },
       required: ["items", "cliente_nombre", "vehiculo", "anio"],
       additionalProperties: false,
@@ -282,6 +284,80 @@ function sumarDias(fecha: string, n: number) {
 
 function textoFecha(d: Date) {
   return new Intl.DateTimeFormat("es-CL", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(d);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cotización Carclass: guardar en Core y generar el PDF (la usan el asesor y el chat de instrucciones de Felipe)
+// ---------------------------------------------------------------------------------------------
+export interface LineaIn { codigo?: string | null; descripcion: string; detalle?: string | null; precio: number; cantidad?: number; opcional?: boolean }
+export interface DatosCotIn { cliente_nombre: string; email?: string | null; vehiculo: string; anio: number; color?: string | null; patente?: string | null; items: LineaIn[]; notas?: string | null }
+export interface CotGuardada { id: string; numero: string; total: number; vigencia: string; url: string; archivo: string; actualizada: boolean; lineas: any[] }
+
+// estado «enviada»: sale con el mensaje del asesor. «borrador» + aprobacion «pendiente»: espera el «aprobada» de Felipe.
+export async function guardarCotizacion(sql: Sql, conv: Conversacion, i: DatosCotIn,
+  op: { estado: "borrador" | "enviada"; aprobacion?: "pendiente" | null; autor: string; ahora?: Date }): Promise<CotGuardada> {
+  const ahora = op.ahora ?? new Date();
+  const hoy = partesChile(ahora).fecha;
+  const items = i.items.map((x) => ({ ...x, cantidad: Number(x.cantidad ?? 1), precio: Number(x.precio) }));
+  const total = items.filter((x) => !x.opcional).reduce((s, x) => s + x.precio * x.cantidad, 0);
+  const vigencia = sumarDias(hoy, 7);
+  const cods = items.map((x) => x.codigo).filter(Boolean) as string[];
+  const cat = cods.length ? await sql`select codigo, nombre from crm.catalogo where unidad = 'carclass' and codigo = any(${cods})` : [];
+  const lineas = items.map((x) => {
+    const c: any = cat.find((k: any) => k.codigo === x.codigo);
+    return { codigo: x.codigo ?? null, nombre: c?.nombre ?? x.descripcion, descripcion: c ? (x.detalle ?? x.descripcion) : (x.detalle ?? null),
+             cantidad: x.cantidad, precio: x.precio, ...(x.opcional ? { opcional: true } : {}) };
+  });
+  const datosCli = { nombre: i.cliente_nombre, email: i.email ?? null, anio: String(i.anio), color: i.color ?? null, patente: i.patente ?? null };
+  const itemsJson: Record<string, unknown> = { v: 2, lineas, auto: `${i.vehiculo} ${i.anio}`, cliente: datosCli, origen: "asesor" };
+  if (op.aprobacion) itemsJson.aprobacion = op.aprobacion;
+  conv.ficha = { ...conv.ficha, nombre: i.cliente_nombre, anio: i.anio, ...(datosCli.email ? { email: datosCli.email } : {}),
+                 ...(datosCli.color ? { color: datosCli.color } : {}), ...(datosCli.patente ? { patente: datosCli.patente } : {}) };
+  await sql`update wa.conversaciones set ficha = ${sql.json(conv.ficha as any)}, actualizado_en = now() where id = ${conv.id}::uuid`;
+  // Si en esta conversación ya hay una cotización abierta de los últimos 7 días, se actualiza (mismo número)
+  const abierta = conv.oportunidad_id ? await sql`
+    select id, numero, token from crm.cotizaciones
+    where oportunidad_id = ${conv.oportunidad_id}::uuid and unidad = 'carclass' and estado in ('borrador','enviada','vista')
+      and fecha >= ${hoy}::date - 7
+    order by creado_en desc limit 1` : [];
+  let id: string, numero: string;
+  if (abierta.length) {
+    ({ id, numero } = abierta[0] as any);
+    await sql`update crm.cotizaciones set items = ${sql.json(itemsJson as any)}, total = ${total}, neto = ${Math.round(total / 1.19)},
+                vigencia = ${vigencia}::date, notas = ${i.notas ?? null}, token = coalesce(token, ${crypto.randomUUID().replace(/-/g, "")}),
+                estado = case when estado = 'vista' and ${op.estado} = 'enviada' then 'vista' else ${op.estado} end,
+                enviada_en = case when ${op.estado} = 'enviada' then coalesce(enviada_en, now()) else enviada_en end
+              where id = ${id}::uuid`;
+  } else {
+    const yymm = hoy.slice(2, 7).replace("-", "");
+    const n = await sql`select count(*)::int + 1 n from crm.cotizaciones where unidad = 'carclass' and date_trunc('month', fecha) = date_trunc('month', ${hoy}::date)`;
+    numero = `CC-${yymm}-${String(n[0].n).padStart(3, "0")}`;
+    const r = await sql`
+      insert into crm.cotizaciones (oportunidad_id, empresa_id, unidad, numero, fecha, vigencia, items, total, neto, estado, token, creado_por, notas, enviada_en)
+      values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'carclass', ${numero}, ${hoy}::date, ${vigencia}::date,
+              ${sql.json(itemsJson as any)}, ${total}, ${Math.round(total / 1.19)}, ${op.estado}, ${crypto.randomUUID().replace(/-/g, "")}, ${op.autor}, ${i.notas ?? null},
+              ${op.estado === "enviada" ? sql`now()` : null})
+      returning id`;
+    id = r[0].id;
+  }
+  if (op.estado === "enviada" && conv.oportunidad_id) await moverACotizado(sql, conv.oportunidad_id, numero, total, op.autor, ahora);
+  // PDF (Felipe 21-nov-2026: al cliente PDF, no links)
+  const larga = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${f}T12:00:00Z`));
+  const bytes = await pdfCotizacion({
+    numero, fecha: larga(hoy), vigencia: larga(vigencia), cliente: i.cliente_nombre,
+    email: datosCli.email, telefono: conv.telefono_norm ? `+56 ${conv.telefono_norm.slice(0, 1)} ${conv.telefono_norm.slice(1, 5)} ${conv.telefono_norm.slice(5)}` : null,
+    vehiculo: i.vehiculo, anio: datosCli.anio, color: datosCli.color, patente: datosCli.patente,
+    lineas: lineas.map((l: any) => ({ nombre: l.nombre, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, opcional: !!l.opcional })), total, notas: i.notas ?? null,
+  });
+  const archivo = nombreDoc(servicioCorto(lineas.filter((l: any) => !l.opcional).map((l: any) => l.nombre)), modeloCorto(i.vehiculo), clienteCorto(i.cliente_nombre), numero);
+  const url = await subirDocumento(archivo, bytes, "cotizaciones");
+  await sql`update crm.cotizaciones set pdf_url = ${url} where id = ${id}::uuid`;
+  return { id, numero, total, vigencia, url, archivo, actualizada: abierta.length > 0, lineas };
+}
+
+export async function moverACotizado(sql: Sql, oportunidadId: string, numero: string, total: number, autor: string, ahora = new Date()) {
+  const prox = sumarDias(partesChile(ahora).fecha, 1);
+  await sql`select core.api_mover_etapa(${sql.json({ oportunidad_id: oportunidadId, etapa: "cotizado", proxima_fecha: prox, monto_estimado: total, proxima_accion: `Seguimiento de cotización ${numero}` } as any)}, ${autor})`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -530,66 +606,32 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         return { ok: false, error: `Faltan datos para cotizar: ${faltan.join(", ")}.`,
           instruccion: "No envíes la cotización todavía. Pide en un solo mensaje lo que falta (y, si no los tienes, el correo, el color y la patente, aclarando que estos son opcionales). No repitas lo que el cliente ya dio." };
       }
-      const datosCli = { nombre: nombreCli, email: i.email ?? ficha.email ?? null, anio: String(anio), color: i.color ?? ficha.color ?? null, patente: i.patente ?? ficha.patente ?? null };
-      const total = items.reduce((s: number, x: any) => s + Number(x.precio) * Number(x.cantidad), 0);
-      const vigencia = sumarDias(partesChile(ahora).fecha, 7);
-      const INSTR = "El PDF de la cotización se envía solo, después de tu mensaje. Di en una línea que le envías la cotización con el total y la vigencia de 7 días; nunca pegues links ni copies el detalle completo.";
-      if (!escribir) return { ok: true, data: { simulado: true, numero: "CC-2611-SIM", total, vigencia, documento_simulado: "Cotizacion-CC-2611-SIM.pdf", instruccion: INSTR } };
-      // Nombre visible de cada línea: el del catálogo si viene el código
-      const cods = items.map((x: any) => x.codigo).filter(Boolean);
-      const cat = cods.length ? await sql`select codigo, nombre, descripcion from crm.catalogo where unidad = 'carclass' and codigo = any(${cods})` : [];
-      const lineas = items.map((x: any) => {
-        const c: any = cat.find((k: any) => k.codigo === x.codigo);
-        return { codigo: x.codigo ?? null, nombre: c?.nombre ?? x.descripcion, descripcion: c ? x.descripcion : null, cantidad: Number(x.cantidad), precio: Number(x.precio) };
-      });
-      const autoTxt = `${auto} ${anio}`;
-      const itemsJson = { v: 2, lineas, auto: autoTxt, cliente: datosCli, origen: "asesor" };
-      // La ficha queda con los datos que se usaron (para la agenda y la app)
-      conv.ficha = { ...conv.ficha, nombre: nombreCli, ...(datosCli.email ? { email: datosCli.email } : {}), anio, ...(datosCli.color ? { color: datosCli.color } : {}), ...(datosCli.patente ? { patente: datosCli.patente } : {}) };
-      await sql`update wa.conversaciones set ficha = ${sql.json(conv.ficha as any)}, actualizado_en = now() where id = ${conv.id}::uuid`;
-      const estado = o.modo === "activo" ? "enviada" : "borrador";
-      // Si en esta conversación ya hay una cotización abierta de los últimos 7 días, se actualiza (mismo número y link)
-      const abierta = conv.oportunidad_id ? await sql`
-        select id, numero, token from crm.cotizaciones
-        where oportunidad_id = ${conv.oportunidad_id}::uuid and unidad = 'carclass' and estado in ('borrador','enviada','vista')
-          and fecha >= ${partesChile(ahora).fecha}::date - 7
-        order by creado_en desc limit 1` : [];
-      let id: string, numero: string, token: string;
-      if (abierta.length) {
-        ({ id, numero, token } = abierta[0] as any);
-        await sql`update crm.cotizaciones set items = ${sql.json(itemsJson as any)}, total = ${total}, neto = ${Math.round(total / 1.19)},
-                    vigencia = ${vigencia}::date, notas = ${i.notas ?? null}, token = coalesce(token, ${crypto.randomUUID().replace(/-/g, "")}),
-                    estado = case when estado = 'vista' then 'vista' else ${estado} end,
-                    enviada_en = case when ${estado} = 'enviada' then coalesce(enviada_en, now()) else enviada_en end
-                  where id = ${id}::uuid`;
-        token = token ?? (await sql`select token from crm.cotizaciones where id = ${id}::uuid`)[0].token;
-      } else {
-        const yymm = partesChile(ahora).fecha.slice(2, 7).replace("-", "");
-        const n = await sql`select count(*)::int + 1 n from crm.cotizaciones where unidad = 'carclass' and date_trunc('month', fecha) = date_trunc('month', ${partesChile(ahora).fecha}::date)`;
-        numero = `CC-${yymm}-${String(n[0].n).padStart(3, "0")}`;
-        token = crypto.randomUUID().replace(/-/g, "");
-        const r = await sql`
-          insert into crm.cotizaciones (oportunidad_id, empresa_id, unidad, numero, fecha, vigencia, items, total, neto, estado, token, creado_por, notas, enviada_en)
-          values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'carclass', ${numero}, ${partesChile(ahora).fecha}::date, ${vigencia}::date,
-                  ${sql.json(itemsJson as any)}, ${total}, ${Math.round(total / 1.19)}, ${estado}, ${token}, ${AUTOR}, ${i.notas ?? null},
-                  ${estado === "enviada" ? sql`now()` : null})
-          returning id`;
-        id = r[0].id;
+      const total = items.filter((x: any) => !x.opcional).reduce((s: number, x: any) => s + Number(x.precio) * Number(x.cantidad), 0);
+      // Felipe 1-dic: ítems fuera del catálogo (sin código), o una instrucción de Felipe en la ficha que pide aprobar,
+      // dejan la cotización en borrador «por aprobar»: no se envía al cliente hasta que Felipe la apruebe.
+      const codigos = new Set((await sql`select codigo from crm.catalogo where unidad = 'carclass' and activo`).map((r: any) => r.codigo));
+      const fueraCatalogo = items.filter((x: any) => !x.codigo || !codigos.has(x.codigo)).map((x: any) => x.descripcion);
+      const porAprobar = !!i.requiere_aprobacion || fueraCatalogo.length > 0 || /aprob/i.test(String(ficha.instruccion_felipe ?? ""));
+      const INSTR = porAprobar
+        ? "La cotización quedó en revisión de Felipe y NO se envía todavía. Dile al cliente en una línea que la estás terminando de revisar y se la envías por aquí en cuanto esté lista. No des el total, el detalle ni plazos como «hoy mismo»."
+        : "El PDF de la cotización se envía solo, después de tu mensaje. Di en una línea que le envías la cotización con el total y la vigencia de 7 días; nunca pegues links ni copies el detalle completo.";
+      if (!escribir) return { ok: true, data: { simulado: true, numero: "CC-2611-SIM", total, por_aprobar: porAprobar, fuera_catalogo: fueraCatalogo, instruccion: INSTR } };
+      const estado = porAprobar || o.modo !== "activo" ? "borrador" : "enviada";
+      const g = await guardarCotizacion(sql, conv, {
+        cliente_nombre: nombreCli, email: i.email ?? ficha.email ?? null, vehiculo: auto, anio, color: i.color ?? ficha.color ?? null,
+        patente: i.patente ?? ficha.patente ?? null, items: items.map((x: any) => ({ codigo: x.codigo ?? null, descripcion: x.descripcion, precio: Number(x.precio), cantidad: Number(x.cantidad), opcional: !!x.opcional })),
+        notas: i.notas ?? null,
+      }, { estado, aprobacion: porAprobar ? "pendiente" : null, autor: AUTOR, ahora });
+      if (porAprobar) {
+        const quien = clienteCorto(nombreCli);
+        await sql`select core.push(${`Cotización por aprobar · ${quien}`}, ${`${g.numero} · $${g.total.toLocaleString("es-CL")} · ${auto}. Revísala y apruébala en Instrucciones al asesor.`},
+                                   ${`#/conversaciones/${conv.id}`}, ${`cot_aprobar:${g.id}:${g.total}`})`;
+        return { ok: true, data: { numero: g.numero, total: g.total, por_aprobar: true, fuera_catalogo: fueraCatalogo, instruccion: INSTR } };
       }
-      await moverEtapa("cotizado", { monto_estimado: total, proxima_accion: `Seguimiento de cotización ${numero}` });
-      // PDF de la cotización: se envía por WhatsApp después del texto (Felipe 21-nov-2026: al cliente PDF, no links)
-      const larga = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${f}T12:00:00Z`));
-      const bytes = await pdfCotizacion({
-        numero, fecha: larga(partesChile(ahora).fecha), vigencia: larga(vigencia), cliente: nombreCli,
-        email: datosCli.email, telefono: conv.telefono_norm ? `+56 ${conv.telefono_norm.slice(0, 1)} ${conv.telefono_norm.slice(1, 5)} ${conv.telefono_norm.slice(5)}` : null,
-        vehiculo: auto, anio: datosCli.anio, color: datosCli.color, patente: datosCli.patente, lineas: lineas.map((l: any) => ({ nombre: l.nombre, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio })), total, notas: i.notas ?? null,
-      });
-      const archivo = nombreDoc(servicioCorto(lineas.map((l: any) => l.nombre)), modeloCorto(auto), clienteCorto(nombreCli), numero);
-      const url = await subirDocumento(archivo, bytes, "cotizaciones");
-      await sql`update crm.cotizaciones set pdf_url = ${url} where id = ${id}::uuid`;
+      if (estado === "borrador" && conv.oportunidad_id) await moverACotizado(sql, conv.oportunidad_id, g.numero, g.total, AUTOR, ahora);
       return {
         ok: true,
-        data: { numero, total, vigencia, cotizacion_id: id, actualizada: abierta.length > 0, documento: { url, nombre: archivo, numero }, instruccion: INSTR },
+        data: { numero: g.numero, total: g.total, vigencia: g.vigencia, cotizacion_id: g.id, actualizada: g.actualizada, documento: { url: g.url, nombre: g.archivo, numero: g.numero }, instruccion: INSTR },
       };
     },
 
