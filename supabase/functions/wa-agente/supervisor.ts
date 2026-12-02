@@ -5,7 +5,7 @@
 // Solo el dueño puede usarlo (JWT de Supabase Auth + core.usuarios.rol = 'dueno').
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
-import { guardarCotizacion, moverACotizado, type Conversacion } from "./herramientas.ts";
+import { guardarCotizacion, moverACotizado, crearEjecutor, type Conversacion } from "./herramientas.ts";
 import { enviarTexto, enviarDocumento, pausa } from "./kapso.ts";
 
 type Sql = ReturnType<typeof postgres>;
@@ -22,6 +22,8 @@ Cómo trabajar:
 - Si es una regla para todos los clientes ("de ahora en adelante…", "cuando un cliente…"), usa agregar_regla con una redacción clara y operativa. Si contradice una regla anterior, quita la anterior.
 - Nunca inventes precios, plazos ni datos: si faltan, pregúntale a Felipe.
 - Cotizaciones con aprobación (Felipe 1-dic): cuando Felipe te da los ítems y precios de una cotización (por ejemplo láminas fuera del catálogo), arma el borrador con preparar_cotizacion usando los datos del cliente de la ficha, y muéstrale a Felipe número, líneas, total y el link del PDF para revisarlo. Si Felipe pide una alternativa (por ejemplo otra calidad de lámina), arma una segunda cotización con nueva=true en vez de líneas opcionales; para corregir una existente pasa su cotizacion_id. Al aprobar varias, envíalas en el orden en que Felipe las nombre. Las cotizaciones que el asesor dejó «por aprobar» se ven con cotizaciones_por_aprobar.
+- PPF: consultar_ppf lee las planillas XPEL de Hiendcar (precios públicos con IVA, nunca dealer) para darle valores a Felipe o armar el mensaje. «PPF Full» = completo exterior; el WPF de parabrisas va aparte (catálogo, código wpf).
+- enviar_ahora envía al cliente, de inmediato, los mensajes exactos que indiques y opcionalmente el PDF de cotización PPF del modelo (el mismo del asesor). Úsalo SOLO cuando Felipe pide expresamente enviar ya o aprueba un texto; si Felipe dicta el texto, envíalo tal cual. Responde a Felipe con lo que salió.
 - aprobar_cotizacion envía la cotización al cliente: úsala SOLO si Felipe, en su último mensaje, aprueba esa cotización en concreto («aprobada», «envíala», «ok, mándala»). Nunca la apruebes por tu cuenta ni por una aprobación anterior a un cambio. El mensaje que la acompaña lo redactas tú: corto, cercano, con el total y la vigencia de 7 días, mencionando la opción opcional si la hay, sin links (el PDF va aparte) y sin saludar de nuevo.
 - Al terminar, confirma en 1 a 3 líneas qué hiciste (cliente, cuándo sale el mensaje, qué quedó anotado). Sin markdown pesado.`;
 
@@ -98,6 +100,26 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
       type: "object",
       properties: { cotizacion_id: { type: "string" }, mensaje: { type: "string", description: "Texto que acompaña al PDF." } },
       required: ["cotizacion_id", "mensaje"], additionalProperties: false,
+    },
+  },
+  {
+    name: "consultar_ppf",
+    description: "Precios PPF XPEL del modelo según las planillas de Hiendcar (kit frontal, completo exterior, Gloss y Ultimate, paquetes). Solo lectura.",
+    input_schema: { type: "object", properties: { conversacion_id: { type: "string" }, marca: { type: "string" }, modelo: { type: "string" }, anio: { type: "integer" } },
+      required: ["conversacion_id", "marca", "modelo"], additionalProperties: false },
+  },
+  {
+    name: "enviar_ahora",
+    description: "Envía YA por WhatsApp los mensajes indicados (texto exacto, en orden) y, si se pide, el PDF de cotización PPF del modelo después del texto. Ignora la pausa del asesor. Requiere la ventana de 24 h abierta. Solo con orden expresa de Felipe.",
+    input_schema: {
+      type: "object",
+      properties: {
+        conversacion_id: { type: "string" },
+        mensajes: { type: "array", items: { type: "string" }, description: "Burbujas de texto, en orden." },
+        pdf_ppf: { type: "object", properties: { marca: { type: "string" }, modelo: { type: "string" }, anio: { type: "integer" } }, required: ["marca", "modelo"], additionalProperties: false },
+        reactivar_asesor: { type: "boolean", description: "true para quitar la pausa y que el asesor siga atendiendo cuando el cliente responda." },
+      },
+      required: ["conversacion_id", "mensajes"], additionalProperties: false,
     },
   },
   {
@@ -233,6 +255,38 @@ function ejecutor(sql: Sql) {
           await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: q.oportunidad_id, tipo: "whatsapp", resultado: "enviado", nota: `Cotización ${q.numero} aprobada por Felipe y enviada en PDF. ${texto}` } as any)}, 'Agente IA')`;
         }
         return { ok: true, data: { enviada: q.numero, cliente: c.ficha?.nombre ?? c.nombre, documento: nombreArchivo } };
+      }
+      case "consultar_ppf":
+      case "enviar_ahora": {
+        const c: any = (await sql`select * from wa.conversaciones where id = ${i.conversacion_id}::uuid`)[0];
+        if (!c) return { ok: false, error: "No existe ese chat" };
+        const conv: Conversacion = { id: c.id, estado: c.estado, unidad: c.unidad, flujo: c.flujo, oportunidad_id: c.oportunidad_id,
+          empresa_id: c.empresa_id, nombre: c.nombre, telefono_norm: c.telefono_norm, ficha: c.ficha ?? {} };
+        const ej = crearEjecutor({ sql, conv, modo: "activo" });
+        if (nombre === "consultar_ppf") return await ej("consultar_ppf_modelo", { marca: i.marca, modelo: i.modelo, anio: i.anio });
+        if (!c.ventana_hasta || new Date(c.ventana_hasta) <= new Date()) return { ok: false, error: `La ventana de 24 h está cerrada (${fmt(c.ventana_hasta)}): envíalo desde el teléfono.` };
+        const pnid = c.phone_number_id || (await sql`select valor from wa.config where clave = 'phone_number_id'`)[0]?.valor;
+        const enviados: string[] = [];
+        for (const [k, t] of (i.mensajes ?? []).map((x: string) => String(x).trim()).filter(Boolean).entries()) {
+          if (k > 0) await pausa();
+          const { wamid } = await enviarTexto(pnid, c.wa_usuario, t);
+          await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en) values (${wamid}, ${c.id}::uuid, 'saliente_api', 'text', ${t}, now())`;
+          if (c.oportunidad_id) await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: c.oportunidad_id, tipo: "whatsapp", resultado: "enviado", nota: t } as any)}, 'Felipe (instrucciones al asesor)')`;
+          enviados.push(t);
+        }
+        let documento: string | null = null;
+        if (i.pdf_ppf) {
+          const r: any = await ej("enviar_cotizacion_ppf", { marca: i.pdf_ppf.marca, modelo: i.pdf_ppf.modelo, anio: i.pdf_ppf.anio });
+          const d = r?.data?.documento;
+          if (!r.ok || !d?.url) return { ok: false, error: `Texto enviado, pero el PDF PPF no se generó: ${r.error ?? (r.data?.ya_enviado ? "ya se le envió en los últimos 7 días" : "sin planilla")}`, data: { enviados } };
+          await pausa(1500, 2500);
+          const { wamid } = await enviarDocumento(pnid, c.wa_usuario, d.url, d.nombre);
+          await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en) values (${wamid}, ${c.id}::uuid, 'saliente_api', 'document', ${`[Documento] ${d.nombre} · ${d.url}`}, now())`;
+          documento = d.nombre;
+        }
+        await sql`update wa.conversaciones set ultima_salida = now(),
+                    agente_pausado_hasta = case when ${!!i.reactivar_asesor} then null else agente_pausado_hasta end where id = ${c.id}::uuid`;
+        return { ok: true, data: { enviados, documento, asesor_reactivado: !!i.reactivar_asesor } };
       }
       case "listar_reglas": {
         const reglas = await leerReglas(sql);

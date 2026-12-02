@@ -85,7 +85,9 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
     await fin("cancelado");
     return "cancelado: el cliente respondió";
   }
-  if (c.agente_pausado_hasta && new Date(c.agente_pausado_hasta) > new Date()) {
+  // Un mensaje que Felipe ordena desde «Instrucciones al asesor» no espera la pausa (caso Cristian 2-dic: quedaba para el día siguiente)
+  const deFelipe = /^Pedido de Felipe/.test(String(s.idea ?? ""));
+  if (!deFelipe && c.agente_pausado_hasta && new Date(c.agente_pausado_hasta) > new Date()) {
     await sql`update wa.seguimientos set cuando = ${new Date(new Date(c.agente_pausado_hasta).getTime() + 5 * 60_000)} where id = ${s.id}`;
     return "pospuesto: pausa";
   }
