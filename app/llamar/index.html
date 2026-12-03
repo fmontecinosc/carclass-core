@@ -75,7 +75,8 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 /* result bar */
 .res{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.05)}
 .resin{max-width:1180px;margin:auto;padding:10px 16px 12px}
-.btns{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.btns{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:8px}
+.rb.win{background:#0f7a4a;border-color:#0f7a4a;color:#fff;font-weight:700}
 .rb.del{color:var(--mute);border-style:dashed}
 .rb.mail{background:var(--navy);border-color:var(--navy);color:#fff}
 .rb{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:4px;padding:11px 6px;font-weight:600;font-size:14px;min-height:48px}
@@ -152,7 +153,7 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 .mailb .prim{width:auto;text-decoration:none;padding:9px 14px;font-size:13.5px}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.guide{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
- .btns{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .btns{grid-template-columns:repeat(3,minmax(0,1fr))}
  .rb{font-size:13px;padding:10px 4px}
  .name{font-size:28px}
  .search{order:5;max-width:none;flex-basis:100%}
@@ -219,6 +220,7 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
     <button class="rb" data-r="later">Volver a llamar</button>
     <button class="rb" data-r="int">Interesado</button>
     <button class="rb meet" data-r="meet">Reunión ✓</button>
+    <button class="rb win" data-r="win" title="El cliente dio el OK: firmar contrato y programar instalaciones">Cierre ✓</button>
     <button class="rb no" data-r="no">Sin interés</button>
     <button class="rb" data-r="bad">Número malo</button>
     <button class="rb mail" data-r="mail" title="Te dieron un correo: Claude redacta el correo y lo deja en tu Gmail">✉ Correo agente</button>
@@ -274,7 +276,7 @@ async function aviso(c,date,time,nota){
  }catch(e){if(time)toast(e.message==='sin-core'?'Para recibir el aviso, abre Core una vez en este navegador':'No pude programar el aviso; queda en Seguimientos')}
 }
 const ACTIVE=['Pendiente','No respondió','Contacto indirecto','Contacto directo','Interesado','Seguimiento','Sugerido',''];
-const EXCL=['Sin interés','Descartado','Cliente activo','Ganado','Archivo corporativo','Número incorrecto','Reunión agendada','Propuesta enviada','Negociación','Evaluación técnica','Revisar CRM'];
+const EXCL=['Cierre acordado','Sin interés','Descartado','Cliente activo','Ganado','Archivo corporativo','Número incorrecto','Reunión agendada','Propuesta enviada','Negociación','Evaluación técnica','Revisar CRM'];
 
 /* ---------- Utils ---------- */
 const $=s=>document.querySelector(s);
@@ -618,7 +620,7 @@ function renderCall(){
   <div class="why">
    ${c.pains?`<div><b>Dolor probable</b>${E(c.pains)}</div>`:''}
    ${c.goal?`<div><b>Objetivo de esta llamada</b>${E(c.goal)}</div>`:''}
-   ${c.notes?`<div><b>Última nota</b><span style="white-space:pre-wrap">${E(String(c.notes))}</span></div>`:''}
+   ${c.cierre?`<div><b>Cierre ✓ ${E(human(c.cierre.fecha))}</b>${E([c.cierre.ok&&'OK de '+c.cierre.ok,c.cierre.equipos&&c.cierre.equipos+' equipos',c.cierre.tipo,'Contrato: '+({por_enviar:'por enviar',enviado:'enviado',firmado:'firmado'}[c.cierre.contrato]||'—'),c.cierre.instalacion&&'Instalación '+human(c.cierre.instalacion)].filter(Boolean).join(' · '))}</div>`:''}${c.notes?`<div><b>Última nota</b><span style="white-space:pre-wrap">${E(String(c.notes))}</span></div>`:''}
   </div>
   ${histHTML(hist)}
   <details><summary>Ficha completa</summary>
@@ -652,7 +654,7 @@ function renderCall(){
 }
 
 /* ---------- Registrar resultado ---------- */
-const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto',mail:'Contacto indirecto',del:'Descartado'};
+const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto',mail:'Contacto indirecto',del:'Descartado',win:'Cierre acordado'};
 function curCo(){const id=ui.current||ui.queue[ui.idx];return id&&co(id)}
 function record(kind,extra={}){
  const c=curCo();if(!c)return;const d=today();const ct=phones(c)[0]||{};
@@ -663,18 +665,21 @@ function record(kind,extra={}){
  if(kind==='int'&&!nextDate)nextDate=nextBiz(d,2);
  if(kind==='bad'){patch.stage='Investigar';patch.readiness='Investigar teléfono'}
  if(kind==='no')patch.stage='Descartado';
+ if(kind==='win'){patch.stage='Cliente';patch.tags=[...new Set([...(c.tags||[]),'cierre'])];if(extra.cierre)patch.cierre=extra.cierre}
  if(kind==='del'){const cli=extra.reason==='Ya es cliente BlackGPS';patch.stage=cli?'Cliente':'Descartado';patch.bucket='archivo';patch.tags=[...new Set([...(c.tags||[]),'descartada','descarte:'+(extra.slug||'otro')])];if(cli)status='Cliente activo'}
  if(kind==='meet')patch.stage='Reunión';
  const reason=extra.reason||'';
  const call={id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status,interlocutor:extra.who||'',phone:ct.phone||'',notes:[note,extra.detail].filter(Boolean).join(' · '),reason,nextAction:extra.nextAction||(kind==='nc'?(t+1>=MAX_TRIES?'Nutrición: retomar en 60 días':'Reintentar llamada + WhatsApp'):kind==='int'?'Enviar información y pedir reunión':kind==='later'?'Llamar en la fecha acordada':''),nextDate:(kind==='no'||kind==='del')?'':nextDate,source:kind==='del'?'BlackGPS Llamar · descarte':'BlackGPS Llamar',createdAt:new Date().toISOString()};
- const before={status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags||[],bucket:c.bucket||'',nextTime:c.nextTime||''};
+ const before={cierre:c.cierre||null,status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags||[],bucket:c.bucket||'',nextTime:c.nextTime||''};
  if(kind==='del')call.coreSynced=true;
+ if(kind==='win'&&c.coreOppId)call.coreSynced=true;
  call.nextTime=(kind==='no'||kind==='bad'||kind==='del')?'':(extra.time||'');
  Object.assign(patch,{status,lastCallDate:d,nextDate:call.nextDate,nextTime:call.nextTime});
  if(call.notes)patch.notes=call.notes;
  const op={companyId:c.id,call,patch};
  if(extra.who&&extra.saveWho)op.contact={name:extra.who,role:'Atendió llamada (cargo por confirmar)',phone:ct.phone||'',email:'',confirmed:true};
  push(op);
+ if(kind==='win'&&c.coreOppId){coreRpc('app_mover_etapa',{p:{oportunidad_id:c.coreOppId,etapa:'onboarding',estado:'abierta',proxima_accion:call.nextAction,proxima_fecha:call.nextDate||nextBiz(d,1)}}).then(()=>toast('Core: '+c.name+' pasó a Onboarding')).catch(()=>{toast('No pude actualizar Core. El agente lo sincroniza en la próxima pasada.');push({companyId:c.id,patch:{tags:[...new Set([...(co(c.id).tags||[]),'core-pendiente'])]}})})}
  if(call.nextTime||before.nextTime){setTimeout(()=>aviso(c,call.nextDate,call.nextTime,note),2500)}
  ui.last={companyId:c.id,callId:call.id,before};
  setDraft(c.id,'');$('#note').value='';$('#note').dataset.for='';ui.obj=null;ui.gk=false;
@@ -719,6 +724,18 @@ function onResult(kind){
  if(kind==='no'){
   const R=['Tiene proveedor y está conforme','Sin flota propia','No es prioridad','No califica (tamaño/rubro)','Otro'];
   sheet(`<h2>Sin interés</h2><p class="meta">Sale de la cola. Anota el motivo real, sin suponer.</p><div class="chips">${R.map(r=>`<button class="chip" data-r="${E(r)}">${E(r)}</button>`).join('')}</div>`,()=>{document.querySelectorAll('#sheet [data-r]').forEach(b=>b.onclick=()=>{record('no',{reason:b.dataset.r});close()})});return;
+ }
+ if(kind==='win'){
+  sheet(`<h2>Cierre ✓ ${E(c.name)}</h2><p class="meta">El cliente dio el OK. Queda como cliente nuevo, sale de la cola y te queda el seguimiento para contrato e instalación.</p>
+  <div class="f"><label>Quién dio el OK</label><input id="ww" value="${E(ct.name&&!/central|recepci/i.test(ct.name)?ct.name:'')}" placeholder="Nombre y cargo"></div>
+  <div class="two"><div class="f"><label>Equipos</label><input id="wq" inputmode="numeric" placeholder="Ej. 12"></div><div class="f"><label>Tipo</label><select id="wt"><option>GPS</option><option>GPS + cámaras</option><option>GPS + otros accesorios</option><option>Por definir</option></select></div></div>
+  <div class="f"><label>Próximo paso</label><select id="wp"><option>Enviar contrato para firma</option><option>Contrato enviado, esperar firma</option><option>Contrato firmado, coordinar instalación</option></select></div>
+  <div class="two"><div class="f"><label>Fecha</label><input type="date" id="wd" value="${nextBiz(today(),1)}"></div><div class="f"><label>Hora · aviso 10 min antes</label><input type="time" id="wh"></div></div>
+  <div class="f"><label>Instalación tentativa</label><input type="date" id="wi"></div>
+  <button class="prim" id="ok" style="background:#0f7a4a;border-color:#0f7a4a">Guardar cierre</button><p class="meta" style="font-size:12px;margin-top:8px">Recuerda cargar la venta y el contrato en Asisma.</p>`,()=>{$('#ok').onclick=()=>{
+   const w=$('#ww').value.trim(),q=$('#wq').value.trim(),tp=$('#wt').value,pp=$('#wp').value,h=$('#wh').value,inst=$('#wi').value;
+   const cierre={fecha:today(),ok:w,equipos:q?+q:null,tipo:tp,paso:pp,instalacion:inst||'',contrato:/firmado/.test(pp)?'firmado':/enviado/.test(pp)?'enviado':'por_enviar'};
+   record('win',{nextDate:$('#wd').value,time:h,who:w,saveWho:!!w&&w!==ct.name,cierre,detail:'Cierre: OK para contrato'+(q?' · '+q+' equipos':'')+' · '+tp+(inst?' · instalación tentativa '+inst:''),nextAction:pp+(inst?' · instalación '+human(inst):'')});close()}});return;
  }
  if(kind==='del'){
   const R=[['cliente','Ya es cliente BlackGPS'],['distribuidor','Lo ve otro distribuidor'],['duplicada','Duplicada'],['no-existe','Cerró o no existe'],['fuera-icp','Fuera de perfil'],['otro','Otro']];
@@ -817,7 +834,7 @@ $('#skip').onclick=()=>{if(ui.current){ui.current=null}else if(ui.queue.length){
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')close();
  if(ui.view!=='call'||$('#sheet').innerHTML||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
- const k={'1':'nc','2':'later','3':'int','4':'meet','5':'no','6':'bad','7':'mail','8':'del'}[e.key];if(k)onResult(k);
+ const k={'1':'nc','2':'later','3':'int','4':'meet','5':'no','6':'bad','7':'mail','8':'del','9':'win'}[e.key];if(k)onResult(k);
  if(e.key==='ArrowRight')$('#skip').click();
 });
 setInterval(async()=>{ // si un agente o CallHub cambió la base, la traigo cuando estoy quieto
