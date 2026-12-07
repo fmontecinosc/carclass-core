@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.16.0";
+const VERSION = "2.17.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -1951,6 +1951,7 @@ async function viewCliente(id) {
     $$("[data-asisma]").forEach((b) => b.onclick = () => modalAsisma(b.dataset.asisma));
     $$("[data-cotizar]").forEach((b) => b.onclick = () => modalCotizador({ oportunidad_id: b.dataset.cotizar, unidad: b.dataset.u, cliente: e.nombre, after: again }));
     $$("[data-traspaso]").forEach((b) => b.onclick = () => modalTraspaso(b.dataset.traspaso, again));
+    $$("[data-contrato]").forEach((b) => b.onclick = () => modalContrato(b.dataset.contrato, again));
     $$("select[data-etapa]").forEach((s) => s.onchange = async () => {
       try { await rpc("app_mover_etapa", { p: { oportunidad_id: s.dataset.etapa, etapa: s.value, proxima_fecha: s.dataset.fecha || diaHabil(2) } }); toast("Etapa actualizada"); again(); }
       catch (err) { toast(err.message, true); }
@@ -1978,7 +1979,7 @@ function oppCard(o) {
     ${abierta ? `<select class="input" style="width:auto;height:32px;font-size:12.5px" data-etapa="${o.id}" data-fecha="${o.proxima_fecha || ""}" aria-label="Etapa">${[...new Set([...et, o.etapa])].map((x) => `<option value="${esc(x)}" ${x === o.etapa ? "selected" : ""}>${esc(etapaTxt(x))}</option>`).join("")}</select>`
       : `<span class="pill ${o.estado === "ganada" ? "ok" : "bad"}">${esc(o.estado)}</span>`}
     ${o.asisma_id ? `<span class="pill gold">Asisma ${esc(o.asisma_id)}</span>` : ""}${o.canal ? `<span class="faint" style="font-size:12px">${esc(CANAL_TXT[o.canal] || o.canal)}${o.campana ? " · " + esc(o.campana) : ""}</span>` : ""}
-    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${abierta && COT_UNIDADES.includes(o.unidad) ? `<button class="btn sm primary" data-cotizar="${o.id}" data-u="${o.unidad}">${ico("doc", 14)} Cotizar</button>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["calificando", "revision_agendada", "revisado"].includes(o.etapa) ? `<a class="btn sm" href="${TOOLS.ipc}" target="_blank" rel="noopener">${ico("link", 14)} Inspección IPC</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" ? `<a class="btn sm primary" href="#/tasaciones?op=${o.id}">${ico("car", 14)} Tasar</a>` : ""}${abierta && o.unidad === "blackgps" && ["reunion_por_agendar", "en_prospeccion"].includes(o.etapa) ? `<button class="btn sm" data-traspaso="${o.id}">Pasar a Asisma</button>` : ""}<button class="btn sm ghost" data-editop="${o.id}">Editar</button>${abierta ? `<button class="btn sm" data-ganar="${o.id}">${ico("trophy", 14)} Ganada</button><button class="btn sm ghost danger" data-perder="${o.id}">Perdida</button>` : ""}${abierta && ["blackgps", "somosb2b"].includes(o.unidad) ? `<button class="btn sm" data-asisma="${o.id}">Ficha Asisma</button>` : ""}</span></div>
+    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${abierta && COT_UNIDADES.includes(o.unidad) ? `<button class="btn sm primary" data-cotizar="${o.id}" data-u="${o.unidad}">${ico("doc", 14)} Cotizar</button>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["calificando", "revision_agendada", "revisado"].includes(o.etapa) ? `<a class="btn sm" href="${TOOLS.ipc}" target="_blank" rel="noopener">${ico("link", 14)} Inspección IPC</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" ? `<a class="btn sm primary" href="#/tasaciones?op=${o.id}">${ico("car", 14)} Tasar</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["revisado", "propuesta", "contrato_firmado", "publicado", "negociando"].includes(o.etapa) ? `<button class="btn sm" data-contrato="${o.id}">${ico("doc", 14)} Contrato</button>` : ""}${abierta && o.unidad === "blackgps" && ["reunion_por_agendar", "en_prospeccion"].includes(o.etapa) ? `<button class="btn sm" data-traspaso="${o.id}">Pasar a Asisma</button>` : ""}<button class="btn sm ghost" data-editop="${o.id}">Editar</button>${abierta ? `<button class="btn sm" data-ganar="${o.id}">${ico("trophy", 14)} Ganada</button><button class="btn sm ghost danger" data-perder="${o.id}">Perdida</button>` : ""}${abierta && ["blackgps", "somosb2b"].includes(o.unidad) ? `<button class="btn sm" data-asisma="${o.id}">Ficha Asisma</button>` : ""}</span></div>
     ${idx >= 0 ? `<div class="steps" style="--c:${UNIDADES[o.unidad]?.c}" title="${esc(et.map(etapaTxt).join(" → "))}">${et.map((_, i) => `<i class="${i <= idx && abierta ? "done" : o.estado === "ganada" ? "done" : ""}"></i>`).join("")}</div>` : ""}
     <div class="muted" style="font-size:13px">${abierta ? `${o.proxima_fecha ? `<b style="color:${o.proxima_fecha < hoyISO() ? "var(--bad)" : "var(--fg)"}">${fecha(o.proxima_fecha)}</b> · ` : ""}${esc(o.proxima_accion || "Sin próxima acción definida")}` : esc([mot, o.motivo].filter(Boolean).join(" · "))}${o.monto ? ` · ${clp(o.monto)}` : ""}</div></div>`;
 }
@@ -2493,6 +2494,92 @@ async function viewAyuda(params) {
 }
 
 /* ---------- modales ---------- */
+/* ---------- NOM · contrato de consignación (core_v93, contrato-nom.js) ---------- */
+const CON_EST = { borrador: ["Borrador", ""], enviado: ["Enviado a firma", "info"], firmado: ["Firmado", "ok"], vendido: ["Vendido", "ok"], terminado: ["Terminado", "bad"], vencido: ["Vencido", "bad"] };
+function contratoImprimir(c) {
+  if (!window.NOMContrato) { toast("No se cargó la plantilla del contrato", true); return; }
+  const base = location.origin + location.pathname.replace(/[^/]*$/, "");
+  const w = window.open("", "_blank");
+  if (!w) { toast("El navegador bloqueó la ventana. Permite ventanas emergentes para app.carclass.cl.", true); return; }
+  const nombre = `Contrato ${c.folio || "borrador"} ${[c.vehiculo?.marca, c.vehiculo?.modelo, c.vehiculo?.patente].filter(Boolean).join(" ")}`;
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(nombre)}</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#e9eae8">${NOMContrato.html(c, { logo: base + "img/nom-logo.png", base })}<script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+  w.document.close();
+}
+async function modalContrato(opId, after) {
+  const root = modal("Contrato de consignación NOM", loading(6), null, "", true);
+  let c;
+  try { c = await rpc("app_nom_contrato", { p_oportunidad: opId }); } catch (e) { $(".modal-b", root).innerHTML = fail(e); return; }
+  const editable = ["borrador", "enviado"].includes(c.estado);
+  const k = c.consignante || {}, v = c.vehiculo || {};
+  const inp = (id, lab, val, o = {}) => `<div class="field" ${o.w ? `style="flex:${o.w}"` : ""}><label for="${id}">${lab}</label><input class="input" id="${id}" ${o.type ? `type="${o.type}"` : ""} value="${esc(val ?? "")}" ${editable ? "" : "disabled"} ${o.ph ? `placeholder="${esc(o.ph)}"` : ""}></div>`;
+  const est = CON_EST[c.estado] || [c.estado, ""];
+  const falt = c.faltantes || [];
+  $(".modal-b", root).innerHTML = `
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(c.folio || "Nuevo contrato")}</b> <span class="pill ${est[1]}">${esc(est[0])}</span>
+      ${c.fecha_vencimiento ? `<span class="muted" style="font-size:13px">Vence ${fecha(c.fecha_vencimiento)}</span>` : ""}
+      ${c.pdf_firmado_url ? `<a class="btn sm ghost" href="${esc(c.pdf_firmado_url)}" target="_blank" rel="noopener">${ico("doc", 14)} PDF firmado</a>` : ""}</div>
+    ${falt.length && editable ? `<div class="alert" style="margin-top:10px">${ico("alert", 16)}<div>Falta para firmar: ${falt.map(esc).join(", ")}. En el PDF quedan como líneas para completar a mano.</div></div>` : ""}
+    <h4 style="margin:14px 0 6px">Consignante</h4>
+    <div class="row">${inp("cn-nom", "Nombre completo", k.nombre, { w: 2 })}${inp("cn-rut", "RUT", k.rut)}</div>
+    <div class="row">${inp("cn-dom", "Domicilio", k.domicilio, { w: 2 })}${inp("cn-com", "Comuna", k.comuna)}</div>
+    <div class="row">${inp("cn-tel", "Teléfono", k.telefono)}${inp("cn-mail", "Correo (recibe la firma)", k.email, { type: "email", w: 2 })}</div>
+    <h4 style="margin:14px 0 6px">Vehículo</h4>
+    <div class="row">${inp("cv-mar", "Marca", v.marca)}${inp("cv-mod", "Modelo", v.modelo)}${inp("cv-ver", "Versión", v.version)}</div>
+    <div class="row">${inp("cv-anio", "Año", v.anio, { type: "number" })}${inp("cv-col", "Color", v.color)}${inp("cv-km", "Kilometraje", v.km, { type: "number" })}</div>
+    <div class="row">${inp("cv-pat", "Patente", v.patente)}${inp("cv-vin", "N° de motor / VIN", v.vin, { w: 2 })}</div>
+    ${inp("cv-lim", "Limitaciones de dominio declaradas", v.limitaciones, { ph: "Vacío = ninguna" })}
+    <h4 style="margin:14px 0 6px">Precio y condiciones</h4>
+    <div class="row">${inp("cp-pub", "Precio de publicación", c.precio_publicacion, { type: "number" })}${inp("cp-min", "Precio mínimo de venta", c.precio_minimo, { type: "number" })}${inp("cp-fee", "Fee de entrada", c.fee_monto, { type: "number" })}</div>
+    <div class="muted" style="font-size:12.5px" id="cp-com">Comisión estimada al precio de publicación: <b>${clp(c.comision_estimada)}</b> · Exclusividad ${esc(c.plazo_dias)} días${c.folio_tasacion ? ` · Tasación ${esc(c.folio_tasacion)}` : ""}</div>
+    <h4 style="margin:14px 0 6px">Acta de estado</h4>
+    <div class="row">${inp("ca-ins", "Folio inspección", c.folio_inspeccion)}${inp("ca-res", "Resultado", c.resultado_inspeccion, { ph: "APTO" })}${inp("ca-lla", "Llaves", c.llaves, { ph: "2" })}</div>
+    <div class="row">${inp("ca-doc", "Documentos", c.documentos, { ph: "al día" })}${inp("ca-obs", "Observaciones", c.observaciones, { w: 2 })}</div>
+    ${editable ? `<div class="row">${inp("cf-fecha", "Fecha de firma (si ya la sabes)", c.fecha_firma, { type: "date" })}</div>` : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px">
+      ${editable ? `<button type="button" class="btn primary" id="cn-save">${c.guardado ? "Guardar cambios" : "Crear contrato"}</button>` : ""}
+      ${c.guardado ? `<button type="button" class="btn" id="cn-pdf">${ico("doc", 15)} Ver / descargar PDF</button>` : ""}
+      ${c.estado === "borrador" && c.guardado ? `<button type="button" class="btn" id="cn-env">Marcar enviado a firma</button>` : ""}
+      ${editable && c.guardado ? `<button type="button" class="btn" id="cn-fir">Marcar firmado</button>` : ""}
+      ${c.estado === "firmado" ? `<button type="button" class="btn" id="cn-ren">Renovar ${esc(c.plazo_dias)} días</button><button type="button" class="btn" id="cn-pdfu">Link del PDF firmado</button><button type="button" class="btn ghost danger" id="cn-ter">Terminar</button>` : ""}
+    </div>
+    <p class="faint" style="font-size:12px;margin:10px 0 0">Firma: descarga el PDF, súbelo a Drive y pide la firma con eSignature (Abrir con Google Docs → Herramientas → eSignature). Al volver firmado, marca «Firmado»: el auto entra a Vehículos y quedan las tareas de aviso de término y vencimiento.</p>
+    <div class="err" id="m-err"></div>`;
+  const val = (id) => $("#" + id, root)?.value.trim() ?? "";
+  const datos = () => ({
+    id: c.id || null, oportunidad_id: opId, vehiculo_id: c.vehiculo_id || null, tasacion_id: c.tasacion_id || null,
+    consignante: { nombre: val("cn-nom"), rut: val("cn-rut"), domicilio: val("cn-dom"), comuna: val("cn-com"), telefono: val("cn-tel"), email: val("cn-mail") },
+    vehiculo: { marca: val("cv-mar"), modelo: val("cv-mod"), version: val("cv-ver"), anio: val("cv-anio") ? +val("cv-anio") : null, color: val("cv-col"), km: val("cv-km") ? +val("cv-km") : null, patente: val("cv-pat").toUpperCase(), vin: val("cv-vin").toUpperCase(), limitaciones: val("cv-lim") },
+    acta: { folio_inspeccion: val("ca-ins"), resultado_inspeccion: val("ca-res"), llaves: val("ca-lla"), documentos: val("ca-doc"), observaciones: val("ca-obs") },
+    precio_publicacion: val("cp-pub"), precio_minimo: val("cp-min"), fee_monto: val("cp-fee"), fecha_firma: val("cf-fecha"),
+  });
+  const err = (e) => { $("#m-err", root).textContent = e.message; };
+  const reabrir = () => { after && after(); modalContrato(opId, after); };
+  const guardar = async () => { const r = await rpc("app_nom_contrato_guardar", { p: datos() }); c = r; return r; };
+  const accion = async (btn, fn, ok) => { btn.disabled = true; $("#m-err", root).textContent = ""; try { await fn(); toast(ok); reabrir(); } catch (e) { err(e); btn.disabled = false; } };
+  $("#cn-save", root)?.addEventListener("click", (e) => accion(e.currentTarget, guardar, "Contrato guardado"));
+  $("#cn-pdf", root)?.addEventListener("click", async (e) => { const b = e.currentTarget; b.disabled = true; try { if (editable) await guardar(); contratoImprimir(c); } catch (x) { err(x); } b.disabled = false; });
+  $("#cn-env", root)?.addEventListener("click", (e) => accion(e.currentTarget, async () => { await guardar(); await rpc("app_nom_contrato_estado", { p: { id: c.id, estado: "enviado" } }); }, "Marcado como enviado a firma"));
+  $("#cn-fir", root)?.addEventListener("click", (e) => {
+    const b = e.currentTarget, hoy = hoyISO();
+    b.insertAdjacentHTML("afterend", `<span class="row" id="cn-fir-box" style="gap:6px;align-items:end"><div class="field"><label for="cn-ff">Fecha de firma</label><input class="input" type="date" id="cn-ff" value="${esc(val("cf-fecha") || hoy)}"></div><div class="field" style="min-width:220px"><label for="cn-fu">Link del PDF firmado (opcional)</label><input class="input" id="cn-fu" placeholder="https://drive.google.com/…"></div><button type="button" class="btn primary" id="cn-fok">Confirmar firma</button></span>`);
+    b.remove();
+    $("#cn-fok", root).onclick = (ev) => accion(ev.currentTarget, async () => { await guardar(); await rpc("app_nom_contrato_estado", { p: { id: c.id, estado: "firmado", fecha_firma: $("#cn-ff", root).value, pdf_firmado_url: $("#cn-fu", root).value.trim() } }); }, "Contrato firmado: el auto quedó en Vehículos");
+  });
+  $("#cn-ren", root)?.addEventListener("click", (e) => accion(e.currentTarget, () => rpc("app_nom_contrato_estado", { p: { id: c.id, estado: "renovar" } }), "Contrato renovado"));
+  $("#cn-pdfu", root)?.addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    b.insertAdjacentHTML("afterend", `<span class="row" style="gap:6px;align-items:end"><div class="field" style="min-width:260px"><label for="cn-pu">Link del PDF firmado</label><input class="input" id="cn-pu" value="${esc(c.pdf_firmado_url || "")}" placeholder="https://drive.google.com/…"></div><button type="button" class="btn primary" id="cn-puok">Guardar link</button></span>`);
+    b.remove();
+    $("#cn-puok", root).onclick = (ev) => accion(ev.currentTarget, () => rpc("app_nom_contrato_estado", { p: { id: c.id, estado: "pdf", pdf_firmado_url: $("#cn-pu", root).value.trim() } }), "Link guardado");
+  });
+  $("#cn-ter", root)?.addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    b.insertAdjacentHTML("afterend", `<span class="row" style="gap:6px;align-items:end"><div class="field" style="min-width:220px"><label for="cn-tn">Motivo del término</label><input class="input" id="cn-tn" placeholder="Ej: el consignante retiró el auto"></div><button type="button" class="btn danger" id="cn-tok">Confirmar término</button></span>`);
+    b.remove();
+    $("#cn-tok", root).onclick = (ev) => accion(ev.currentTarget, () => rpc("app_nom_contrato_estado", { p: { id: c.id, estado: "terminado", notas: $("#cn-tn", root).value.trim() } }), "Contrato terminado");
+  });
+}
+
 function modal(title, body, onOk, okText = "Guardar", wide = false, alt = null) {
   const root = $("#modal-root");
   root.innerHTML = `<div class="modal-bg"><div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}">

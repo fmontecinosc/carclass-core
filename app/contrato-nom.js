@@ -11,6 +11,7 @@
 (function (root) {
   "use strict";
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const rut = (r) => { const x = String(r ?? "").toUpperCase().replace(/[^0-9K]/g, ""); if (x.length < 2) return r || null; return x.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "-" + x.slice(-1); };
   const clp = (n) => (n == null || n === "" ? null : "$" + Math.round(Number(n)).toLocaleString("es-CL"));
   const TZ = "America/Santiago";
   const fechaLarga = (s) => (s ? new Date(String(s).length === 10 ? s + "T12:00:00" : s).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: TZ }) : null);
@@ -74,7 +75,7 @@
   `;
 
   function html(c, opts = {}) {
-    const k = c.consignante || {};
+    const k = { ...(c.consignante || {}) }; if (k.rut) k.rut = rut(k.rut);
     const v = c.vehiculo || {};
     const n = c.nom || {};
     const cond = c.condiciones || {};
