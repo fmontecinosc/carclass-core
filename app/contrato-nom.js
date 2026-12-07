@@ -144,12 +144,6 @@
       <h1 class="nomc-t1">Contrato de consignación</h1>
       <h2 class="nomc-t2">${autoTitulo || f(null, 60)}</h2>
       <p class="nomc-sub">${ciudad} &nbsp;·&nbsp; ${firma ? esc(firma) : "fecha de firma por definir"} &nbsp;·&nbsp; Exclusividad ${esc(c.plazo_dias)} días</p>
-      <div class="nomc-grid">
-        ${card("Precio de publicación", clp(c.precio_publicacion), true)}
-        ${card("Precio mínimo de venta", clp(c.precio_minimo))}
-        ${card("Comisión estimada", clp(c.comision_estimada))}
-        ${card("Vigencia hasta", vence)}
-      </div>
       <div class="nomc-h">Comparecientes</div>
       <p>En ${ciudad}, a ${f(firma, 30)}, comparecen:</p>
       <div class="nomc-partes">
@@ -159,6 +153,12 @@
       <p style="margin-top:3mm">Los comparecientes son mayores de edad y acuerdan el siguiente contrato de consignación para la venta del vehículo que se individualiza.</p>
       <div class="nomc-h">Antecedentes del vehículo</div>
       <div class="nomc-ficha">${ficha}</div>
+      <div class="nomc-grid" style="margin-top:5mm">
+        ${card("Precio de publicación", clp(c.precio_publicacion), true)}
+        ${card("Precio mínimo de venta", clp(c.precio_minimo))}
+        ${card("Comisión estimada", clp(c.comision_estimada))}
+        ${card("Vigencia hasta", vence)}
+      </div>
       <div class="nomc-h">Cláusulas</div>
       ${cuerpo}
       <p style="margin-top:6mm;font-size:8.6pt;color:#3c3f3e">Las partes declaran haber leído íntegramente el presente contrato, estar de acuerdo con su contenido y firmarlo en señal de conformidad.</p>
