@@ -60,7 +60,8 @@
   .nomc-firmas{display:grid;grid-template-columns:1fr 1fr;gap:16mm;margin-top:20mm;break-inside:avoid}
   .nomc-firmas div{border-top:1.4px solid var(--k);padding-top:2.4mm;text-align:center;font-size:8.6pt;line-height:1.45}
   .nomc-firmas small{color:var(--mut);font-size:7.4pt;letter-spacing:.04em;text-transform:uppercase}
-  .nomc-anexo{break-before:page}
+  .nomc-anexo,.nomc-clausulas{break-before:page}
+  @media print{.nomc-clausulas{margin-top:0}}
   .nomc-tabla{width:100%;border-collapse:collapse;font-size:9pt}
   .nomc-tabla td{border-bottom:1px solid var(--line);padding:2.6mm 1mm;vertical-align:top}
   .nomc-tabla td:first-child{color:var(--mut);width:42mm;font-size:7.4pt;text-transform:uppercase;letter-spacing:.04em}
@@ -159,7 +160,7 @@
         ${card("Comisión estimada", clp(c.comision_estimada))}
         ${card("Vigencia hasta", vence)}
       </div>
-      <div class="nomc-h">Cláusulas</div>
+      <div class="nomc-h nomc-clausulas">Cláusulas</div>
       ${cuerpo}
       <p style="margin-top:6mm;font-size:8.6pt;color:#3c3f3e">Las partes declaran haber leído íntegramente el presente contrato, estar de acuerdo con su contenido y firmarlo en señal de conformidad.</p>
       <div class="nomc-firmas">
