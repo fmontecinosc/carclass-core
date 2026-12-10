@@ -908,3 +908,25 @@ a.kpi:hover, a.ucard:hover, .ucard:hover { box-shadow: var(--shadow-hover); tran
 .dir-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 260px; }
 .dir-acts .btn { padding: 3px 9px; font-size: 12px; }
 @media (max-width: 720px) { .dir-acts { max-width: none; justify-content: flex-start; } }
+
+/* 2.21.2 · dashboard compacto: período en un selector y «⋯» */
+.dash-head { align-items: flex-start; }
+.dash-acts { align-items: center; flex-wrap: nowrap; }
+.per-pick { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px 0 12px; border: 1px solid var(--border-2); border-radius: 99px; background: var(--surface); color: var(--muted); }
+.per-pick select { border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 13px; color: var(--fg); height: 34px; cursor: pointer; max-width: 170px; }
+.per-pick select:focus { outline: none; }
+.dash-rango { display: none; }
+.dash-rango.abierto { display: flex; }
+@media (min-width: 900px) { .dash-rango { display: flex; } }
+.mas-wrap { position: relative; }
+.mas-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 210px; padding: 6px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border-2); box-shadow: 0 10px 30px rgba(0,0,0,.14); }
+.mas-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.mas-menu button:hover { background: var(--bg-2, rgba(0,0,0,.05)); }
+@media (max-width: 760px) {
+  .solo-desk { display: none; }
+  .dash-head { flex-wrap: wrap; gap: 10px; }
+  .dash-head > div:first-child { flex: 1 1 auto; }
+  .dash-acts { width: 100%; flex-wrap: wrap; }
+  .dash-rango.abierto { width: 100%; order: 3; }
+  .dash-acts .mas-wrap { margin-left: auto; }
+}

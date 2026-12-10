@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.21.1";
+const VERSION = "2.21.2";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -176,6 +176,7 @@ const I = {
   vol: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6M22 9l-5 6"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
 };
 const ico = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k] || I.dot}</svg>`;
 const tipoIco = { llamada: "call", correo: "mail", whatsapp: "chat", reunion: "meet", visita: "meet", nota: "note", sistema: "dot" };
@@ -569,18 +570,24 @@ async function viewDashboard(params) {
   const h = new Date().getHours();
   const saludo = h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
   const lin = LINEAS.find(([k]) => k === u);
+  // 2.21.2 (Felipe 10-dic): sin píldoras de línea (manda el selector de arriba), período en un solo selector y CSV en «⋯»,
+  // para que en el celular el titular y los KPI queden arriba al abrir la app
   P.innerHTML = `
-    <div class="page-head"><div><h1>${u ? esc(uName(u)) : `${saludo}, ${esc(nombre)}`}</h1><p>${u ? esc(lin?.[2] || "") : `${new Date().toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" })} · las cuatro líneas del grupo de un vistazo.`}</p></div>
-      <div class="actions"><button class="btn" id="csv">${ico("dl", 16)} Exportar CSV</button></div></div>
-    <div class="ltabs">${LINEAS.filter(([k]) => !k || unidadesMias().includes(k)).map(([k, n]) => `<button class="${k === u ? "on" : ""}" data-go-linea="${k}" style="--c:${k ? UNIDADES[k].c : "var(--brand)"}"><span class="ldot"></span>${n}</button>`).join("")}</div>
-    <div class="filters">
-      <div class="chips">${PRESETS.map(([k, t]) => `<a class="chip ${pre === k ? "on" : ""}" href="${link({ r: k, desde: "", hasta: "" })}">${t}</a>`).join("")}</div>
-      <form class="daterange" id="f-rango">${ico("cal", 15)}<input type="date" id="r-d" value="${d0}" aria-label="Desde"><span class="faint">→</span><input type="date" id="r-h" value="${d1}" aria-label="Hasta"></form>
-    </div>
+    <div class="page-head dash-head"><div><h1>${u ? esc(uName(u)) : `${saludo}, ${esc(nombre)}`}</h1><p>${u ? esc(lin?.[2] || "") : `${new Date().toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" })}<span class="solo-desk"> · las cuatro líneas del grupo de un vistazo</span>`}</p></div>
+      <div class="actions dash-acts">
+        <label class="per-pick" title="Período">${ico("cal", 15)}<select id="r-pre" aria-label="Período">${PRESETS.map(([k, t]) => `<option value="${k}" ${pre === k ? "selected" : ""}>${t}</option>`).join("")}<option value="" ${pre ? "" : "selected"}>${pre ? "Elegir fechas…" : `${fecha(d0)} → ${fecha(d1)}`}</option></select></label>
+        <form class="daterange dash-rango ${pre ? "" : "abierto"}" id="f-rango"><input type="date" id="r-d" value="${d0}" aria-label="Desde"><span class="faint">→</span><input type="date" id="r-h" value="${d1}" aria-label="Hasta"></form>
+        <div class="mas-wrap"><button class="btn ghost icon" id="mas" aria-label="Más opciones" aria-haspopup="true">${ico("more")}</button>
+          <div class="mas-menu" id="mas-menu" hidden><button type="button" id="csv">${ico("dl", 15)} Exportar leads (CSV)</button></div></div>
+      </div></div>
     <div id="dash">${loading(8)}</div>`;
   const go = () => { location.hash = link({ r: "", desde: $("#r-d").value, hasta: $("#r-h").value }); };
   $("#r-d").onchange = go; $("#r-h").onchange = go;
-  bindLineas(P);
+  $("#r-pre").onchange = (e) => { if (e.target.value) location.hash = link({ r: e.target.value, desde: "", hasta: "" }); else { $("#f-rango").classList.add("abierto"); $("#r-d").focus(); } };
+  $("#mas").onclick = (e) => {
+    e.stopPropagation(); const m = $("#mas-menu"); m.hidden = !m.hidden;
+    if (!m.hidden) setTimeout(() => document.addEventListener("click", () => { if ($("#mas-menu")) $("#mas-menu").hidden = true; }, { once: true }));
+  };
   $("#csv").onclick = async () => {
     try { const rows = (await rpc("app_leads", { p_desde: d0, p_hasta: d1, p_unidad: null })).filter((r) => enLinea(r.unidad)); downloadCSV(`leads_${d0}_${d1}${u ? "_" + u : ""}.csv`, rows); }
     catch (e) { toast(e.message, true); }
