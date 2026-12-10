@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.21.0";
+const VERSION = "2.21.1";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -904,7 +904,8 @@ function dirPend(p) {
     ${p.detalle ? `<div class="muted" style="font-size:13px;margin-top:4px">${esc(p.detalle)}</div>` : ""}</div>
     <div style="display:grid;gap:6px;justify-items:end"><span class="pill ${venc ? "bad" : p.fecha === hoy ? "warn" : ""}">${p.fecha ? fecha(p.fecha) + (venc ? " · vencido" : "") : "sin fecha"}</span>
     ${p.estado !== "pendiente" ? `<span class="pill ${p.estado === "bloqueado" ? "bad" : "info"}">${(DIR_EST.find((x) => x[0] === p.estado) || [0, p.estado])[1]}</span>` : ""}
-    <div class="dir-acts">${DIR_BTN.filter(([k]) => k !== p.estado).map(([k, t, c, ic]) => `<button class="btn sm ${c}" data-dp="${esc(p.id)}" data-est="${k}" title="${t}">${ic ? ico(ic, 13) + " " : ""}${t}</button>`).join("")}</div></div></div>`;
+    <div class="dir-acts">${DIR_BTN.filter(([k]) => k !== p.estado).map(([k, t, c, ic]) => `<button class="btn sm ${c}" data-dp="${esc(p.id)}" data-est="${k}" title="${t}">${ic ? ico(ic, 13) + " " : ""}${t}</button>`).join("")}
+      <button class="btn sm ghost" data-dpos="${esc(p.id)}" data-dias="1" title="Mover al siguiente día hábil">Mañana</button><button class="btn sm ghost" data-dpos="${esc(p.id)}" data-dias="3" title="Mover 3 días">+3 días</button></div></div></div>`;
 }
 function dirAlerta(a) {
   return `<div class="task"><span class="pill ${a.prioridad === "alta" ? "bad" : a.prioridad === "media" ? "warn" : ""}">${esc(a.prioridad)}</span>
@@ -1017,6 +1018,14 @@ async function viewDirectorio(params) {
       await rpc("app_dir_pendiente", { p_id: b.dataset.dp, p_estado: est });
       if (est === "hecho" || est === "descartado") { row.style.transition = "opacity .25s"; row.style.opacity = "0"; setTimeout(() => row.remove(), 260); toast(est === "hecho" ? "Marcado como hecho" : "Descartado"); }
       else { toast("Estado guardado"); setTimeout(recargar, 300); }
+    } catch (e) { $$("button", row).forEach((x) => x.disabled = false); toast(e.message, true); }
+  });
+  $$("[data-dpos]", $l).forEach((b) => b.onclick = async () => {
+    const row = b.closest(".task");
+    $$("button", row).forEach((x) => x.disabled = true);
+    try {
+      const f = await rpc("app_dir_pendiente_posponer", { p_id: b.dataset.dpos, p_dias: Number(b.dataset.dias) });
+      toast("Pospuesto al " + fecha(f)); setTimeout(recargar, 300);
     } catch (e) { $$("button", row).forEach((x) => x.disabled = false); toast(e.message, true); }
   });
   $$("[data-da]", $l).forEach((b) => b.onclick = async () => {
