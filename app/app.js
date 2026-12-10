@@ -812,7 +812,7 @@ function unidadDash(u, L) {
         <p class="faint" style="font-size:12px;margin:6px 0 0">Lavado, detailing y cerámico dejan más margen que pintura y reparación: es la palanca para la meta.</p></div></section></div>` : ""}
     <div class="grid2">${embudoCard("Embudo Carclass", ETAPAS.carclass, C.por_etapa || [], "#/embudo/carclass")}
       <section class="card"><div class="card-h"><h3>Reglas que cuidan el margen</h3></div><div class="card-b" style="display:grid;gap:8px;font-size:13px">
-        <div>${ico("check", 14)} PPF nunca solo: va con cerámico, corrección y láminas.</div><div>${ico("check", 14)} XPEL Ultimate Plus por defecto; Gloss solo como ancla.</div><div>${ico("check", 14)} Pago 50/50: reserva y saldo a la entrega.</div><div>${ico("check", 14)} Seguimiento de cotización a las 48 h y a los 5 días.</div>
+        <div>${ico("check", 14)} PPF nunca solo: va con cerámico, corrección y láminas.</div><div>${ico("check", 14)} XPEL Gloss por defecto; Ultimate Plus como línea superior; máximo 2 opciones.</div><div>${ico("check", 14)} Pago: reserva ${clpTxt((P("carclass.transferencia").pago || {}).reserva_monto || 50000)}, 50% en la recepción y saldo a la entrega.</div><div>${ico("check", 14)} Seguimiento de cotización a las 48 h y a los 5 días.</div>
         <button class="btn primary sm" data-cotnueva style="justify-self:start;margin-top:6px">${ico("doc", 14)} Nueva cotización</button></div></section></div>`;
   }
   if (u === "nom" && L.nom) {

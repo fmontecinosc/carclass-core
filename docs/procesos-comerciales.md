@@ -111,7 +111,7 @@ Cartera: postventa, cobranza, upsell ADAS + DMS y marcas somosB2B.
 
 Etapas: nuevo → calificando → pre_evaluado → cotizado → negociando → agendado → en_taller → entregado (ganada) → postventa.
 
-- Foco: sellado cerámico, PPF y láminas de seguridad. Carclass es «Dealer oficial Hiendcar» e instalador oficial XPEL.
+- Foco: sellado cerámico, PPF y láminas de seguridad. Carclass es «Dealer oficial Hiendcar»; Hiendcar es el instalador oficial XPEL (nunca atribuir XPEL a Carclass).
 - Calificando (setter): marca, modelo, año, patente, servicio, comuna y urgencia. Pide fotos (no hay diagnóstico presencial gratis).
 - Pre-evaluado (closer): define el plan.
   - El PPF nunca se vende solo.
