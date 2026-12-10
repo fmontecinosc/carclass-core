@@ -3,7 +3,7 @@
 import postgres from "npm:postgres@3.4.4";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 
 type Tool = {
   name: string;
@@ -102,18 +102,33 @@ const TOOLS: Tool[] = [
   },
   {
     name: "crear_tarea",
-    description: "Crea una tarea del holding, opcionalmente ligada a una empresa, oportunidad o proyecto.",
+    description: "Crea una tarea del holding, opcionalmente ligada a una empresa, oportunidad, proyecto o conversación de WhatsApp. " +
+      "Reglas para no llenar la bandeja de Felipe: antes de crear, revisa con listar_tareas si ya existe (si el título y la oportunidad o empresa coinciden con una abierta, se devuelve esa con duplicada=true); " +
+      "pon una fecha real de vencimiento (no 'hoy' por defecto); liga la tarea a su oportunidad o empresa; en cobranza usa el formato '[Cobranza] Cliente · F123 · $monto · acción' para que se cierre sola al cobrarse la factura; " +
+      "y cierra con cerrar_tarea lo que tú mismo abriste cuando quede resuelto.",
     inputSchema: s({
       titulo: str("Qué hay que hacer"), descripcion: str("Detalle"),
       unidad: { type: "string", enum: UNIDADES }, responsable: str("Por defecto Felipe"),
       vence: str("AAAA-MM-DD"), prioridad: { type: "string", enum: ["alta", "media", "baja"] },
       empresa_id: str("ID empresa"), oportunidad_id: str("ID oportunidad"), proyecto_id: str("ID proyecto"),
+      conversacion_id: str("ID de la conversación de WhatsApp (wa.conversaciones)"),
     }, ["titulo"]),
     run: (a, autor) => callJson("api_crear_tarea", [a, "jsonb"], [autor, "text"]),
   },
   {
+    name: "cerrar_tarea",
+    description: "Marca una tarea como hecha o descartada, o la pospone (por defecto a mañana). Úsala apenas algo quede resuelto, para que no quede vencida en la bandeja de Felipe.",
+    inputSchema: s({
+      tarea_id: str("ID de la tarea"),
+      accion: { type: "string", enum: ["hecha", "descartada", "posponer"] },
+      vence: str("Nueva fecha AAAA-MM-DD si accion = posponer"),
+      nota: str("Por qué se cierra (se muestra en Core)"),
+    }, ["tarea_id", "accion"]),
+    run: (a, autor) => callJson("api_cerrar_tarea", [a, "jsonb"], [autor, "text"]),
+  },
+  {
     name: "listar_tareas",
-    description: "Lista tareas por estado (pendiente, en_curso, hecha, descartada; varios separados por coma).",
+    description: "Lista tareas por estado (pendiente, en_curso, hecha, descartada; varios separados por coma). Incluye origen, oportunidad y el motivo de cierre automático.",
     inputSchema: s({ estado: str("Por defecto 'pendiente,en_curso'") }),
     run: (a) => callJson("api_tareas", [a.estado ?? "pendiente,en_curso", "text"]),
   },

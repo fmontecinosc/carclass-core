@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.17.0";
+const VERSION = "2.18.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -419,18 +419,27 @@ async function cargarAvisos() {
     // proveedores, equipo y clientes BlackGPS no son leads: no cuentan en avisos ni en el badge
     const convs = todasConvs.filter((c) => c.es_lead !== false);
     const hoy = hoyISO(); const L = [];
-    for (const c of convs.filter((c) => c.traspaso)) L.push({ id: `persona:${c.id}:${c.traspaso}`, level: "bad", icon: "users", title: `Cliente pide hablar contigo · ${c.nombre || c.telefono}`, body: String(c.traspaso).replace(/^\[WhatsApp\]\s*/, ""), href: "#/conversaciones/" + c.id, at: c.ultima_entrada || c.orden });
+    // un aviso por caso: el traspaso ya representa a su tarea «[WhatsApp] …», que no se repite como tarea vencida
+    const traspasos = new Set(convs.filter((c) => c.traspaso).map((c) => c.traspaso));
+    for (const c of convs.filter((c) => c.traspaso)) L.push({ id: `persona:${c.id}:${c.traspaso}`, level: "bad", icon: "users", title: `Cliente pide hablar contigo · ${c.nombre || c.telefono}`, body: String(c.traspaso).replace(/^\[WhatsApp\]\s*/, ""), href: "#/conversaciones/" + c.id, at: c.ultima_entrada || c.orden, conv: c.id });
     for (const c of convs.filter((c) => c.borradores > 0)) L.push({ id: `borrador:${c.id}:${c.ultima_entrada || ""}`, level: "brand", icon: "spark", title: `Borrador del asesor por revisar · ${c.nombre || c.telefono}`, body: `${c.unidad ? uName(c.unidad) + " · " : ""}${c.ultimo_mensaje || "nuevo mensaje"}`, href: "#/conversaciones/" + c.id, at: c.ultima_entrada || c.orden });
     const ncv = $("#nb-conv"); if (ncv) { const n = convs.filter((c) => c.sin_responder || c.borradores > 0).length; ncv.textContent = n || ""; ncv.className = "badge" + (convs.some((c) => c.borradores > 0) ? " brand" : ""); }
     for (const b of bandeja) {
       const nombre = b.contacto || b.empresa;
       if (b.bandeja === "pre_revision") L.push({ id: "pre:" + b.oportunidad_id, level: "info", icon: "spark", title: `Análisis por revisar · ${b.empresa}`, body: `${uName(b.unidad)} · el GPT lo dejó en pre-revisión`, href: "#/bandeja?t=pre_revision", at: b.creado });
       else {
-        L.push({ id: "lead:" + b.oportunidad_id, level: "brand", icon: "inbox", title: `Lead nuevo · ${nombre}`, body: `${uName(b.unidad)}${b.canal ? " · " + (CANAL_TXT[b.canal] || b.canal) : ""}${b.campana ? " · " + b.campana : ""}`, href: "#/bandeja", at: b.creado });
-        if (b.minutos_sin_respuesta != null && b.minutos_sin_respuesta >= 5) L.push({ id: "sla:" + b.oportunidad_id, level: "bad", icon: "clock", title: `Sin respuesta hace ${minTxt(b.minutos_sin_respuesta)} · ${nombre}`, body: `${uName(b.unidad)} · el objetivo es responder en 5 minutos`, href: "#/bandeja", at: new Date(parseD(b.creado).getTime() + 5 * 6e4).toISOString() });
+        // un solo aviso por lead: «Lead nuevo» pasa a «sin respuesta» cuando cumple 5 minutos
+        const origen = `${uName(b.unidad)}${b.canal ? " · " + (CANAL_TXT[b.canal] || b.canal) : ""}${b.campana ? " · " + b.campana : ""}`;
+        if (b.minutos_sin_respuesta != null && b.minutos_sin_respuesta >= 5) L.push({ id: "sla:" + b.oportunidad_id, level: "bad", icon: "clock", title: `Lead sin respuesta hace ${minTxt(b.minutos_sin_respuesta)} · ${nombre}`, body: `${origen} · el objetivo es responder en 5 minutos`, href: "#/bandeja", at: new Date(parseD(b.creado).getTime() + 5 * 6e4).toISOString() });
+        else L.push({ id: "lead:" + b.oportunidad_id, level: "brand", icon: "inbox", title: `Lead nuevo · ${nombre}`, body: origen, href: "#/bandeja", at: b.creado });
       }
     }
-    for (const t of tareas.filter((t) => t.vence && t.vence <= hoy)) L.push({ id: `tarea:${t.id}`, level: t.vence < hoy ? "bad" : "warn", icon: "tasks", title: `${t.vence < hoy ? "Tarea vencida" : "Tarea para hoy"} · ${t.titulo}`, body: [uName(t.unidad), t.empresa].filter(Boolean).join(" · "), href: "#/tareas", at: t.vence + "T08:00:00" });
+    // tareas: un solo aviso por día con el resumen (las de traspaso ya tienen su aviso «Cliente pide hablar contigo»)
+    const tAviso = tareas.filter((t) => t.vence && t.vence <= hoy && !traspasos.has(t.titulo));
+    const tVenc = tAviso.filter((t) => t.vence < hoy), tHoy = tAviso.filter((t) => t.vence === hoy);
+    const tTxt = (l) => l.slice(0, 3).map((t) => t.titulo.replace(/^\[[^\]]+\]\s*/, "")).join(" · ") + (l.length > 3 ? ` · y ${l.length - 3} más` : "");
+    if (tVenc.length) L.push({ id: `tareas-vencidas:${hoy}`, level: "bad", icon: "tasks", title: `${tVenc.length} ${tVenc.length === 1 ? "tarea vencida" : "tareas vencidas"}`, body: tTxt(tVenc), href: "#/tareas", at: hoy + "T08:00:00" });
+    if (tHoy.length) L.push({ id: `tareas-hoy:${hoy}`, level: "warn", icon: "tasks", title: `${tHoy.length} ${tHoy.length === 1 ? "tarea para hoy" : "tareas para hoy"}`, body: tTxt(tHoy), href: "#/tareas", at: hoy + "T08:00:01" });
     for (const q of cots.filter((q) => q.vista_en && Date.now() - parseD(q.vista_en) < 14 * 864e5)) L.push({ id: "vista:" + q.id, level: "info", icon: "eye", title: `Cotización vista · ${q.cliente || q.numero}`, body: `${q.numero} · ${clp(q.total)}${q.vistas > 1 ? ` · abierta ${q.vistas} veces` : ""}`, href: "#/cot/" + q.id, at: q.vista_en });
     L.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
     AVISOS = L;
@@ -942,18 +951,29 @@ function dirModalPend(after, unidad) {
 async function viewNotificaciones() {
   setActive("notificaciones");
   const P = $("#page");
-  P.innerHTML = `<div class="page-head"><div><h1>Notificaciones</h1><p>Centro de avisos. Con los avisos activos, los leads nuevos y los que llevan 5 minutos sin respuesta también llegan a este dispositivo.</p></div>
+  P.innerHTML = `<div class="page-head"><div><h1>Notificaciones</h1><p>Solo lo que sigue pendiente: un aviso por caso, y desaparece cuando se resuelve (respondes al cliente, se cobra la factura o cierras la tarea).</p></div>
     <div class="actions"><button class="btn" id="n-all">${ico("check", 16)} Marcar todo como leído</button></div></div><div id="nl">${loading(5)}</div>`;
   await cargarAvisos();
   const rd = leidos();
   const tipos = [["Lead nuevo", "activo"], ["Lead sin respuesta a los 5 minutos", "activo"], ["Cliente pide hablar con una persona", "activo"], ["Cotización vista", "activo"], ["Cita en 1 hora (agendada por el asesor)", "activo"]];
-  $("#nl").innerHTML = `<div class="grid-main"><section class="card">${AVISOS.length ? AVISOS.map((a) => `<a class="notif ${rd.has(a.id) ? "" : "unread"}" href="${a.href}" data-id="${esc(a.id)}"><span class="ic ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}">${ico(a.icon, 17)}</span><div><div class="t">${esc(a.title)}</div><div class="muted" style="font-size:12.5px">${esc(a.body)}</div><div class="d">${hace(a.at)}</div></div></a>`).join("") : empty("bell", "Sin avisos", "Cuando entre un lead o venza una tarea, aparecerá aquí.")}</section>
+  // solo lo que sigue vivo: lo resuelto desaparece solo; lo ya visto baja a «Ya vistos»
+  const fila = (a) => `<div class="notif-row"><a class="notif ${rd.has(a.id) ? "" : "unread"}" href="${a.href}" data-id="${esc(a.id)}"><span class="ic ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}">${ico(a.icon, 17)}</span><div><div class="t">${esc(a.title)}</div><div class="muted" style="font-size:12.5px">${esc(a.body)}</div><div class="d">${hace(a.at)}</div></div></a>${a.conv ? `<button class="btn sm" data-atendido="${esc(a.conv)}" data-id="${esc(a.id)}" title="Da por atendida la tarea de esta conversación">${ico("check", 14)} Atendido</button>` : ""}</div>`;
+  const nuevos = AVISOS.filter((a) => !rd.has(a.id)), vistos = AVISOS.filter((a) => rd.has(a.id));
+  $("#nl").innerHTML = `<div class="grid-main"><section class="card">${AVISOS.length
+      ? `${nuevos.length ? nuevos.map(fila).join("") : `<div class="card-b faint" style="font-size:13px">Nada nuevo por atender.</div>`}
+        ${vistos.length ? `<details class="notif-vistos"><summary>Ya vistos · ${vistos.length}</summary>${vistos.map(fila).join("")}</details>` : ""}`
+      : empty("bell", "Sin avisos", "Cuando entre un lead o venza una tarea, aparecerá aquí.")}</section>
     <section class="card"><div class="card-h"><h3>Avisos al dispositivo</h3></div><div class="card-b" style="display:grid;gap:10px;font-size:13px">
       ${tipos.map(([t, s]) => `<div class="row" style="justify-content:space-between;align-items:center"><span>${t}</span><span class="pill ${s === "activo" ? "ok" : ""}">${s}</span></div>`).join("")}
       <p class="faint" style="margin:6px 0 0;font-size:12px">${lsGet("cc_push") === "1" ? "Este dispositivo recibe avisos también con la app cerrada." : "Activa los avisos en cada dispositivo (teléfono y computador) para recibirlos también con la app cerrada."} En iPhone, primero instala la app: Safari → Compartir → Agregar a pantalla de inicio.</p>
       <button class="btn primary" id="n-act">${ico("bell", 15)} ${"Notification" in window && Notification.permission === "granted" ? "Probar aviso" : "Activar avisos en este dispositivo"}</button>
       <div class="push-devs"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:13px">Dispositivos que reciben avisos</b><button class="btn sm" id="n-probar">Enviar prueba a todos</button></div><div id="n-devs">${loading(2)}</div></div></div></section></div>`;
   $$("#nl .notif").forEach((a) => a.addEventListener("click", () => marcarLeidos([a.dataset.id])));
+  $$("#nl [data-atendido]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await rpc("app_traspaso_atendido", { p_conversacion: b.dataset.atendido }); marcarLeidos([b.dataset.id]); toast(r && r.n ? "Marcado como atendido" : "Ya estaba atendido"); viewNotificaciones(); }
+    catch (e) { b.disabled = false; toast(e.message, true); }
+  });
   $("#n-all").onclick = () => { const rd2 = leidos(); marcarLeidos(AVISOS.map((a) => a.id).filter((x) => !rd2.has(x))); viewNotificaciones(); };
   $("#n-act").onclick = activarAvisos;
   const pintarDevs = async () => {
@@ -2111,24 +2131,39 @@ async function viewTareas(params) {
   const P = $("#page");
   P.innerHTML = `<div class="page-head"><div><h1>Tareas y postventa</h1><p>Lo que hay que hacer, de todas las unidades. Al ganar una venta B2C se crean solos los seguimientos de 48 horas, 5 días, 30 días y 6 meses.</p></div>
     <div class="actions"><button class="btn primary" id="t-new">${ico("plus", 16)} Nueva tarea</button></div></div>
-    <div class="tabs">${[["pendientes", "Pendientes"], ["postventa", "Postventa"], ["hechas", "Hechas"]].map(([k, t]) => `<a href="#/tareas?f=${k}" class="${f === k ? "on" : ""}">${t}</a>`).join("")}</div><div id="tl">${loading(5)}</div>`;
+    <div class="tabs">${[["pendientes", "Pendientes"], ["postventa", "Postventa"], ["hechas", "Hechas"], ["archivadas", "Archivadas"]].map(([k, t]) => `<a href="#/tareas?f=${k}" class="${f === k ? "on" : ""}">${t}</a>`).join("")}</div><div id="tl">${loading(5)}</div>`;
   $("#t-new").onclick = () => modalTarea(() => viewTareas(params));
+  const cerradas = f === "hechas" || f === "archivadas";
   try {
-    let ts = (await rpc("app_tareas", { p_estado: f === "hechas" ? "hecha" : "pendiente,en_curso" })).filter((t) => enLinea(t.unidad));
+    let ts = (await rpc("app_tareas", { p_estado: f === "hechas" ? "hecha" : f === "archivadas" ? "descartada" : "pendiente,en_curso" })).filter((t) => enLinea(t.unidad));
     if (f === "postventa") ts = ts.filter((t) => t.origen === "postventa_auto");
-    if (f === "hechas") ts = ts.slice(0, 100);
+    if (cerradas) ts = ts.slice(0, 100);
     const hoy = hoyISO();
-    const grupos = f === "hechas" ? [["Completadas", ts]] : [["Vencidas", ts.filter((t) => t.vence && t.vence < hoy)], ["Hoy", ts.filter((t) => t.vence === hoy)], ["Próximas", ts.filter((t) => t.vence && t.vence > hoy)], ["Sin fecha", ts.filter((t) => !t.vence)]].filter(([, l]) => l.length);
-    $("#tl").innerHTML = grupos.length && ts.length ? grupos.map(([g, l]) => `<section class="card"><div class="card-h"><h3>${g}</h3><span class="badge ${g === "Vencidas" ? "bad" : ""}">${l.length}</span></div>
-      ${l.map((t) => `<div class="task ${f === "hechas" ? "hecha" : ""}"><button class="check" ${f === "hechas" ? "disabled" : `data-done="${t.id}"`} aria-label="Marcar hecha">${f === "hechas" ? ico("check", 13) : ""}</button>
-        <div><div class="t" style="font-weight:600">${esc(t.titulo)}</div><div class="muted" style="font-size:12.5px">${[uName(t.unidad), t.responsable, t.empresa ? `<a href="#/cliente/${t.empresa_id}">${esc(t.empresa)}</a>` : "", t.origen === "postventa_auto" ? "postventa automática" : t.origen && t.origen !== ME.email ? "creada por " + esc(t.origen) : ""].filter(Boolean).join(" · ")}</div>${t.descripcion ? `<div class="muted" style="font-size:13px;margin-top:4px">${esc(t.descripcion)}</div>` : ""}</div>
-        <div style="text-align:right;display:grid;gap:4px;justify-items:end">${t.vence ? `<span class="pill ${f !== "hechas" && t.vence < hoy ? "bad" : t.vence === hoy ? "warn" : ""}">${fecha(t.vence)}</span>` : ""}${t.prioridad === "alta" ? '<span class="pill bad">alta</span>' : ""}</div></div>`).join("")}</section>`).join("")
-      : `<div class="card">${empty("tasks", f === "postventa" ? "Sin seguimientos de postventa" : "Sin tareas", f === "postventa" ? "Se crean solos al marcar como ganada una venta de Carclass, Carwash.hf o NOM." : "Crea una o pídele a un agente que la registre.")}</div>`;
+    const grupos = f === "hechas" ? [["Completadas", ts]] : f === "archivadas" ? [["Descartadas y archivadas", ts]] : [["Vencidas", ts.filter((t) => t.vence && t.vence < hoy)], ["Hoy", ts.filter((t) => t.vence === hoy)], ["Próximas", ts.filter((t) => t.vence && t.vence > hoy)], ["Sin fecha", ts.filter((t) => !t.vence)]].filter(([, l]) => l.length);
+    const acciones = (id) => `<div class="task-acts"><button class="btn sm ghost" data-acc="manana" data-id="${id}" title="Mover a mañana">Mañana</button><button class="btn sm ghost" data-acc="mas3" data-id="${id}" title="Mover 3 días">+3 días</button><button class="btn sm ghost" data-acc="descartada" data-id="${id}" title="Ya no aplica">Descartar</button></div>`;
+    $("#tl").innerHTML = grupos.length && ts.length ? `${cerradas ? "" : `<div class="task-bar card" id="t-bar" hidden><b id="t-sel-n">0</b> seleccionadas<span style="flex:1"></span><button class="btn sm primary" data-lote="hecha">${ico("check", 14)} Hechas</button><button class="btn sm" data-lote="manana">Mañana</button><button class="btn sm" data-lote="mas3">+3 días</button><button class="btn sm" data-lote="descartada">Descartar</button></div>`}` + grupos.map(([g, l]) => `<section class="card"><div class="card-h"><h3>${g}</h3><span class="badge ${g === "Vencidas" ? "bad" : ""}">${l.length}</span>${cerradas ? "" : `<label class="faint t-sel-all" style="margin-left:auto;font-size:12px"><input type="checkbox" data-grupo="${esc(g)}"> todas</label>`}</div>
+      ${l.map((t) => `<div class="task ${cerradas ? "hecha" : ""}" data-grupo="${esc(g)}">${cerradas ? `<button class="check" disabled aria-label="Cerrada">${ico(f === "hechas" ? "check" : "x", 13)}</button>` : `<span class="task-pick"><input type="checkbox" data-sel="${t.id}" aria-label="Seleccionar"><button class="check" data-done="${t.id}" aria-label="Marcar hecha"></button></span>`}
+        <div><div class="t" style="font-weight:600">${esc(t.titulo)}</div><div class="muted" style="font-size:12.5px">${[uName(t.unidad), t.responsable, t.empresa ? `<a href="#/cliente/${t.empresa_id}">${esc(t.empresa)}</a>` : "", t.conversacion_id ? `<a href="#/conversaciones/${t.conversacion_id}">conversación</a>` : "", t.origen === "postventa_auto" ? "postventa automática" : t.origen && t.origen !== ME.email ? "creada por " + esc(t.origen) : ""].filter(Boolean).join(" · ")}</div>${t.cierre ? `<div class="pill ok" style="margin-top:4px;font-size:11.5px">Se cerró sola · ${esc(t.cierre)}</div>` : ""}${t.descripcion ? `<div class="muted" style="font-size:13px;margin-top:4px">${esc(t.descripcion)}</div>` : ""}${cerradas ? "" : acciones(t.id)}</div>
+        <div style="text-align:right;display:grid;gap:4px;justify-items:end">${t.vence ? `<span class="pill ${!cerradas && t.vence < hoy ? "bad" : !cerradas && t.vence === hoy ? "warn" : ""}">${fecha(t.vence)}</span>` : ""}${t.prioridad === "alta" ? '<span class="pill bad">alta</span>' : ""}</div></div>`).join("")}</section>`).join("")
+      : `<div class="card">${empty("tasks", f === "postventa" ? "Sin seguimientos de postventa" : f === "archivadas" ? "Nada archivado" : "Sin tareas", f === "postventa" ? "Se crean solos al marcar como ganada una venta de Carclass, Carwash.hf o NOM." : f === "archivadas" ? "Lo que descartes o lo que lleve más de 14 días vencido sin movimiento queda aquí." : "Crea una o pídele a un agente que la registre.")}</div>`;
+    const recargar = () => { cargarAvisos(); setTimeout(() => viewTareas(params), 400); };
+    const TXT = { hecha: "completada", descartada: "descartada", manana: "movida a mañana", mas3: "movida 3 días" };
+    const lote = async (ids, acc) => {
+      if (!ids.length) return;
+      try { const r = await rpc("app_tareas_lote", { p_ids: ids, p_accion: acc }); const n = (r && r.n) || 0; toast(n === 1 ? `Tarea ${TXT[acc]}` : `${n} tareas: ${TXT[acc].replace("completada", "completadas").replace("descartada", "descartadas").replace("movida", "movidas")}`); recargar(); }
+      catch (e) { toast(e.message, true); }
+    };
     $$("[data-done]").forEach((b) => b.onclick = async () => {
       const row = b.closest(".task"); row.classList.add("hecha"); b.innerHTML = ico("check", 13);
-      try { await rpc("app_tarea_estado", { p_id: b.dataset.done, p_estado: "hecha" }); toast("Tarea completada"); cargarAvisos(); setTimeout(() => viewTareas(params), 500); }
+      try { await rpc("app_tarea_estado", { p_id: b.dataset.done, p_estado: "hecha" }); toast("Tarea completada"); recargar(); }
       catch (e) { row.classList.remove("hecha"); b.innerHTML = ""; toast(e.message, true); }
     });
+    $$("[data-acc]").forEach((b) => b.onclick = () => { b.closest(".task").classList.add("hecha"); lote([b.dataset.id], b.dataset.acc); });
+    const sel = () => $$("[data-sel]:checked").map((x) => x.dataset.sel);
+    const pintarBar = () => { const n = sel().length; if ($("#t-bar")) { $("#t-bar").hidden = !n; $("#t-sel-n").textContent = n; } };
+    $$("[data-sel]").forEach((x) => x.onchange = pintarBar);
+    $$("input[data-grupo]").forEach((x) => x.onchange = () => { $$(`.task[data-grupo="${CSS.escape(x.dataset.grupo)}"] [data-sel]`).forEach((c) => (c.checked = x.checked)); pintarBar(); });
+    $$("[data-lote]").forEach((b) => b.onclick = () => lote(sel(), b.dataset.lote));
   } catch (e) { $("#tl").innerHTML = fail(e); }
 }
 
