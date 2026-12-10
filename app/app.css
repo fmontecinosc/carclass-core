@@ -894,3 +894,12 @@ a.kpi:hover, a.ucard:hover, .ucard:hover { box-shadow: var(--shadow-hover); tran
 .act-b { font-size: 13px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 .act-a { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
 @media (max-width: 1100px) { .lead-grid { grid-template-columns: minmax(0, 1fr); } .act-list { max-height: none; } }
+
+/* 2.20.0 · menú por línea de negocio */
+.linea-pick.fija { padding-right: 14px; font-size: 13px; cursor: default; }
+.nav a[data-linea-go] .ldot { width: 9px; height: 9px; margin: 0 4px 0 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
+.nav a[data-linea-go] { cursor: pointer; }
+.vista-previa { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 16px 24px 0; padding: 12px 14px; border-radius: var(--r); background: color-mix(in srgb, var(--lc, var(--brand)) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lc, var(--brand)) 45%, transparent); }
+.vista-previa > svg { color: var(--lc, var(--brand)); flex: none; }
+.vista-previa > span { flex: 1; min-width: 200px; }
+@media (max-width: 760px) { .vista-previa { margin: 12px 12px 0; } }

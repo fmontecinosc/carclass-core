@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.19.0";
+const VERSION = "2.20.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -86,7 +86,7 @@ const LINEAS = [
 ];
 let UNI = "";
 const enLinea = (u) => !UNI || u === UNI || (UNI === "blackgps" && u === "somosb2b");
-function setLinea(u) { UNI = u || ""; lsSet("cc_linea", UNI); document.documentElement.dataset.linea = UNI || "grupo"; const s = $("#linea-sel"); if (s) s.value = UNI; }
+function setLinea(u) { UNI = u || ""; if (!ME?.vista_previa) lsSet("cc_linea", UNI); document.documentElement.dataset.linea = UNI || "grupo"; const s = $("#linea-sel"); if (s) s.value = UNI; if (typeof pintarNav === "function") pintarNav(); }
 
 /* ---------- utilidades ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -262,23 +262,109 @@ function viewLogin(msg = "") {
 }
 
 /* ---------- shell ---------- */
-const NAV = [
-  ["Dirección", [["director", "Director", "mic"], ["directorio", "Directorio", "trophy", "dir"]], "dueno"],
-  ["Análisis", [["dashboard", "Dashboard", "dash"], ["notificaciones", "Notificaciones", "bell", "avisos"]]],
-  ["Comercial", [["llamar", "Llamar BlackGPS", "phone"], ["bandeja", "Bandeja", "inbox", "bandeja"], ["conversaciones", "Conversaciones", "chat", "conv"], ["embudo", "Embudo", "kanban"], ["agenda", "Agenda", "cal"], ["cotizaciones", "Cotizaciones", "doc"], ["tasaciones", "Tasaciones NOM", "car"], ["clientes", "Clientes", "users"]]],
-  ["Catálogo", [["vehiculos", "Vehículos", "car"], ["herramientas", "Herramientas", "link"]]],
-  ["Post-venta", [["tareas", "Tareas y postventa", "tasks", "tareas"]]],
-  ["Finanzas", [["finanzas", "Resultados", "chart"], ["flujo", "Flujo de caja", "money"], ["registro", "Registro", "doc"], ["importar", "Importar", "dl"]], "fin"],
-  ["Organización", [["equipo", "Equipo", "team"]]],
-  ["Ayuda", [["ayuda", "Procesos y ayuda", "help"]]],
-];
-const TITULOS = Object.fromEntries(NAV.flatMap(([g, items]) => items.map(([r, t]) => [r, [g, t]])));
-TITULOS.cliente = ["Comercial", "Ficha del cliente"];
-TITULOS.tasacion = ["Comercial", "Tasación NOM"];
+/* Menú por línea de negocio (2.20.0, Felipe 10-dic): el selector de arriba cambia el menú completo.
+   Grupo = dirección y finanzas consolidadas; cada línea ve solo su trabajo y sus finanzas.
+   Ítem: [ruta, texto, ícono, badge]. Sección: [título, ítems, permiso] con permiso "fin" (ve finanzas) o "dueno". */
+const M = {
+  dash: ["dashboard", "Dashboard", "dash"], avisos: ["notificaciones", "Avisos", "bell", "avisos"],
+  bandeja: ["bandeja", "Bandeja", "inbox", "bandeja"], conv: ["conversaciones", "Conversaciones", "chat", "conv"], embudo: ["embudo", "Embudo", "kanban"],
+  agenda: ["agenda", "Agenda", "cal"], cot: ["cotizaciones", "Cotizaciones", "doc"], clientes: ["clientes", "Clientes", "users"],
+  tareas: ["tareas", "Tareas y postventa", "tasks", "tareas"], vehiculos: ["vehiculos", "Vehículos", "car"], herr: ["herramientas", "Herramientas", "link"],
+  res: ["finanzas", "Resultados", "chart"], flujo: ["flujo", "Flujo de caja", "money"], reg: ["registro", "Registro", "doc"], ayuda: ["ayuda", "Procesos y ayuda", "help"],
+};
+const NAV_LINEA = {
+  "": [
+    ["Dirección", [["director", "Director", "mic"], ["directorio", "Directorio", "trophy", "dir"]], "dueno"],
+    ["Grupo", [["dashboard", "Dashboard consolidado", "dash"], M.avisos]],
+    ["Líneas de negocio", [["linea/blackgps", "BlackGPS", "dot"], ["linea/carclass", "Carclass", "dot"], ["linea/nom", "NOM", "dot"], ["linea/carwash", "Carwash.hf", "dot"]], "lineas"],
+    ["Todo el grupo", [M.bandeja, M.conv, M.agenda, M.tareas, M.clientes]],
+    ["Finanzas del grupo", [M.res, M.flujo, M.reg, ["importar", "Importar", "dl"]], "fin"],
+    ["Organización", [["equipo", "Equipo y roles", "team"], M.herr]],
+    ["Ayuda", [M.ayuda]],
+  ],
+  blackgps: [
+    ["BlackGPS", [M.dash, M.avisos]],
+    ["Prospección", [["llamar", "Llamar BlackGPS", "phone"], M.bandeja, ["embudo", "Embudo B2B", "kanban"], M.agenda, M.conv]],
+    ["Cartera", [["clientes", "Clientes y flota", "users"], M.tareas]],
+    ["Finanzas BlackGPS", [M.res, ["flujo", "Cobranza y pagos", "money"], M.reg], "fin"],
+    ["Ayuda", [M.ayuda]],
+  ],
+  carclass: [
+    ["Carclass", [M.dash, M.avisos]],
+    ["Comercial", [M.conv, M.bandeja, M.embudo, ["cotizaciones", "Cotizaciones PPF", "doc"], M.agenda]],
+    ["Clientes y trabajos", [M.clientes, ["vehiculos", "Autos de clientes", "car"], M.tareas, ["herramientas", "Cotizador y herramientas", "link"]]],
+    ["Finanzas Carclass", [M.res, ["flujo", "Cobros y pagos", "money"], M.reg], "fin"],
+    ["Ayuda", [M.ayuda]],
+  ],
+  nom: [
+    ["NOM", [M.dash, M.avisos]],
+    ["Consignación", [M.conv, M.bandeja, ["embudo", "Consignantes y compradores", "kanban"], ["tasaciones", "Tasaciones", "car"], M.agenda]],
+    ["Stock y clientes", [["vehiculos", "Stock de vehículos", "car"], M.clientes, M.tareas, ["herramientas", "Inspección IPC", "link"]]],
+    ["Finanzas NOM", [M.res, ["flujo", "Cobros y pagos", "money"], M.reg], "fin"],
+    ["Ayuda", [M.ayuda]],
+  ],
+  carwash: [
+    ["Carwash.hf", [M.dash, M.avisos]],
+    ["Atención", [M.conv, M.bandeja, M.agenda, M.cot, M.embudo]],
+    ["Clientes", [M.clientes, M.tareas]],
+    ["Finanzas Carwash.hf", [M.res, ["flujo", "Caja de Carwash.hf", "money"], M.reg], "fin"],
+    ["Ayuda", [M.ayuda]],
+  ],
+};
+const TITULOS = {};
+Object.values(NAV_LINEA).forEach((secs) => secs.forEach(([g, items]) => items.forEach(([r, t]) => { if (!TITULOS[r]) TITULOS[r] = [g.replace(/ (del grupo|BlackGPS|Carclass|NOM|Carwash\.hf)$/, ""), t]; })));
+Object.assign(TITULOS, { dashboard: ["Análisis", "Dashboard"], notificaciones: ["Análisis", "Avisos"], finanzas: ["Finanzas", "Resultados"], flujo: ["Finanzas", "Flujo de caja"], registro: ["Finanzas", "Registro"],
+  embudo: ["Comercial", "Embudo"], vehiculos: ["Operación", "Vehículos"], herramientas: ["Operación", "Herramientas"], clientes: ["Comercial", "Clientes"], cotizaciones: ["Comercial", "Cotizaciones"],
+  cliente: ["Comercial", "Ficha del cliente"], tasacion: ["Comercial", "Tasación NOM"] });
+
+/* Líneas que puede usar este usuario y si puede ver el Grupo (dueño o quien tenga «grupo» asignado) */
+const lineasMias = () => LINEAS.filter(([k]) => k && unidadesMias().includes(k)).map(([k]) => k);
+const veGrupo = () => ME?.rol === "dueno" || (ME?.unidades || []).includes("grupo");
+const lineaInicial = (lg) => (lg === "" && veGrupo()) ? "" : lineasMias().includes(lg) ? lg : veGrupo() ? "" : lineasMias()[0] || "";
+/* Vista previa «ver como»: el dueño ve el menú y los filtros de un usuario de una sola línea (los permisos reales los aplica la base) */
+let ME_REAL = null;
+const VER_COMO = { nom: "un ejecutivo de NOM", carclass: "un ejecutivo de Carclass", blackgps: "un ejecutivo de BlackGPS", carwash: "un operador de Carwash.hf" };
+function aplicarVerComo() {
+  let u = null; try { u = sessionStorage.getItem("cc_vercomo"); } catch {}
+  if (!u || !VER_COMO[u] || ME?.rol !== "dueno") return;
+  ME_REAL = ME;
+  ME = { ...ME, rol: u === "carwash" ? "operador" : "ejecutivo", unidades: u === "blackgps" ? ["blackgps", "somosb2b"] : [u], ve_finanzas: false, vista_previa: u };
+}
+function verComo(u) {
+  try { u ? sessionStorage.setItem("cc_vercomo", u) : sessionStorage.removeItem("cc_vercomo"); } catch {}
+  ME = null; ME_REAL = null; location.hash = "#/dashboard"; render();
+}
+
+function navHTML() {
+  const secs = NAV_LINEA[UNI] || NAV_LINEA[""];
+  return secs.filter(([, , f]) => (f !== "fin" || ME.ve_finanzas) && (f !== "dueno" || ME.rol === "dueno") && (f !== "lineas" || lineasMias().length > 1)).map(([g, items, f]) =>
+    `<h6>${g}</h6>` + items.filter(([r]) => f !== "lineas" || lineasMias().includes(r.split("/")[1])).map(([r, t, i, badge]) => r.startsWith("linea/")
+      ? `<a href="#/dashboard" data-linea-go="${r.split("/")[1]}" style="--c:${UNIDADES[r.split("/")[1]].c}"><span class="ldot"></span><span>${t}</span></a>`
+      : `<a href="#/${r}" data-r="${r}">${ico(i)}<span>${t}</span>${badge ? `<span class="badge" id="nb-${badge}"></span>` : ""}</a>`).join("")).join("");
+}
+function pintarNav() {
+  const n = $("#nav-main"); if (!n) return;
+  n.innerHTML = navHTML();
+  $$("[data-linea-go]", n).forEach((a) => a.onclick = (e) => { e.preventDefault(); cambiarLinea(a.dataset.lineaGo, true); });
+  const h = (location.hash.slice(2) || "dashboard").split(/[?/]/)[0]; $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === h));
+}
+
+/* Cambiar de línea: menú, avisos y módulo actual. Si el módulo no existe en el menú de la nueva línea, vuelve al dashboard. */
+function cambiarLinea(u, alDashboard = false) {
+  setLinea(u); cargarAvisos();
+  const r = (location.hash.slice(2) || "dashboard").split(/[?/]/)[0];
+  const destino = alDashboard || !navHTML().includes(`data-r="${r}"`) ? "#/dashboard" : null;
+  // los filtros de finanzas y del embudo van en la URL: al cambiar de línea se limpian
+  if (destino && location.hash !== destino) location.hash = destino;
+  else if (["finanzas", "flujo", "registro", "embudo"].includes(r)) { const h = "#/" + r; if (location.hash !== h) location.hash = h; else render(); }
+  else render();
+}
 
 function shell() {
-  const nav = NAV.filter(([, , f]) => (f !== "fin" || ME.ve_finanzas) && (f !== "dueno" || ME.rol === "dueno")).map(([g, items]) =>
-    `<h6>${g}</h6>` + items.map(([r, t, i, badge, soon]) => `<a href="#/${r}" data-r="${r}">${ico(i)}<span>${t}</span>${badge ? `<span class="badge" id="nb-${badge}"></span>` : ""}${soon ? '<span class="soon">pronto</span>' : ""}</a>`).join("")).join("");
+  const lm = lineasMias(), soloUna = !veGrupo() && lm.length === 1;
+  const selector = soloUna
+    ? `<span class="linea-pick fija" title="Tu línea de negocio"><span class="ldot"></span><b>${esc(uName(lm[0]))}</b></span>`
+    : `<label class="linea-pick" title="Línea de negocio"><span class="ldot"></span><select id="linea-sel" aria-label="Línea de negocio">${LINEAS.filter(([k]) => k ? lm.includes(k) : veGrupo()).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>`;
   $("#app").innerHTML = `
   <div class="shell">
     <aside class="side" id="side">
@@ -287,10 +373,10 @@ function shell() {
         <button class="btn notify" id="notify">${ico("bell", 15)}<span>Activar avisos en este dispositivo</span></button>
         <button class="btn sm" id="install" hidden>${ico("phone", 15)} Instalar app</button>
       </div>
-      <nav class="nav" aria-label="Menú principal">${nav}</nav>
+      <nav class="nav" id="nav-main" aria-label="Menú principal"></nav>
       <div class="side-foot">
         <div class="avatar">${esc(initials(ME.nombre || ME.email))}</div>
-        <div class="who"><b>${esc(ME.nombre || ME.email)}</b><span>${ME.rol === "dueno" ? "Dueño" : ME.rol === "operador" ? "Operador" : "Ejecutivo"}</span></div>
+        <div class="who"><b>${esc(ME.nombre || ME.email)}</b><span>${ME.rol === "dueno" ? "Dueño" : ME.rol === "operador" ? "Operador" : "Ejecutivo"}${soloUna ? " · " + esc(uName(lm[0])) : ""}</span></div>
         <button class="btn ghost sm" id="logout" title="Salir">${ico("out", 16)} Salir</button>
       </div>
     </aside>
@@ -299,23 +385,26 @@ function shell() {
       <header class="top">
         <button class="btn ghost icon menu-btn" id="menu" aria-label="Abrir menú">${ico("menu")}</button>
         <div class="crumbs" id="crumbs"></div>
-        <label class="linea-pick" title="Línea de negocio"><span class="ldot"></span><select id="linea-sel" aria-label="Línea de negocio">${LINEAS.filter(([k]) => !k || unidadesMias().includes(k)).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+        ${selector}
         <form class="search" id="f-search" role="search">${ico("search", 16)}<input class="input" id="q" type="search" placeholder="Buscar cliente, RUT o teléfono" aria-label="Buscar cliente"></form>
         <button class="btn primary nl" id="nuevo">${ico("plus", 16)}<span>Nuevo lead</span></button>
         ${ME.rol === "dueno" ? `<a class="btn ghost icon dir-top" href="#/director?hablar=1" aria-label="Hablar con el Director" title="Hablar con el Director">${ico("mic")}</a>` : ""}
         <button class="btn ghost icon" id="tema" aria-label="Cambiar tema claro u oscuro">${ico(tema() === "dark" ? "sun" : "moon")}</button>
         <a class="btn ghost icon bell" href="#/notificaciones" aria-label="Notificaciones">${ico("bell")}<span class="dot" id="bell-n" hidden></span></a>
       </header>
+      ${ME.vista_previa ? `<div class="vista-previa no-print">${ico("eye", 16)}<span>Vista previa: así ve Core <b>${esc(VER_COMO[ME.vista_previa])}</b>. Ve solo su línea, sin Grupo ni finanzas.</span><button class="btn sm" id="vp-salir">Salir de la vista previa</button></div>` : ""}
       <main class="page" id="page"></main>
     </div>
   </div>`;
-  $("#logout").onclick = async () => { await sb.auth.signOut(); ME = null; location.hash = ""; render(); };
+  pintarNav();
+  if ($("#vp-salir")) $("#vp-salir").onclick = () => verComo(null);
+  $("#logout").onclick = async () => { try { sessionStorage.removeItem("cc_vercomo"); } catch {} await sb.auth.signOut(); ME = null; ME_REAL = null; location.hash = ""; render(); };
   $("#menu").onclick = () => $("#side").classList.add("open");
   $("#scrim").onclick = () => $("#side").classList.remove("open");
   $("#f-search").onsubmit = (e) => { e.preventDefault(); location.hash = "#/clientes?q=" + encodeURIComponent($("#q").value.trim()); };
   $("#nuevo").onclick = () => modalLead();
   $("#tema").onclick = () => setTema(tema() === "dark" ? "light" : "dark");
-  $("#linea-sel").onchange = (e) => { setLinea(e.target.value); render(); };
+  if ($("#linea-sel")) $("#linea-sel").onchange = (e) => cambiarLinea(e.target.value);
   $("#notify").onclick = activarAvisos;
   $("#install").onclick = async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $("#install").hidden = true; };
   if (installPrompt) $("#install").hidden = false;
@@ -410,7 +499,10 @@ async function mostrarAviso(a) {
 async function cargarAvisos() {
   if (!ME) return;
   try {
-    const [bandeja, tareas, cots, todasConvs, srv] = await Promise.all([rpc("app_bandeja", { p_tipo: "todas" }), rpc("app_tareas", { p_estado: "pendiente,en_curso" }), rpc("app_cotizaciones").catch(() => []), rpc("app_conversaciones").catch(() => []), rpc("app_avisos_leidos").catch(() => null)]);
+    const [bandeja0, tareas0, cots0, todasConvs0, srv] = await Promise.all([rpc("app_bandeja", { p_tipo: "todas" }), rpc("app_tareas", { p_estado: "pendiente,en_curso" }), rpc("app_cotizaciones").catch(() => []), rpc("app_conversaciones").catch(() => []), rpc("app_avisos_leidos").catch(() => null)]);
+    // foco por línea (2.20.0): con una línea elegida, campana, badges y avisos muestran solo lo de esa línea
+    const deLinea = (x) => !UNI || (x.unidad ? enLinea(x.unidad) : false);
+    const bandeja = bandeja0.filter(deLinea), tareas = tareas0.filter(deLinea), cots = cots0.filter(deLinea), todasConvs = todasConvs0.filter(deLinea);
     if (Array.isArray(srv)) {
       LEIDOS_SRV = new Set(srv);
       // una vez por sesión, sube los leídos que este dispositivo tenía solo en local
@@ -1895,7 +1987,7 @@ async function viewClientes(params) {
   if ($("#q")) $("#q").value = q;
   const link = (o) => { const p = new URLSearchParams({ q, f, p: pg, ...o }); [...p.keys()].forEach((k) => (!p.get(k) || p.get(k) === "0") && p.delete(k)); return "#/clientes?" + p; };
   const P = $("#page");
-  P.innerHTML = `<div class="page-head"><div><h1>Clientes</h1><p>Personas y empresas de todas las unidades. Una sola ficha por RUT o por teléfono.</p></div>
+  P.innerHTML = `<div class="page-head"><div><h1>Clientes</h1><p>${UNI ? `Personas y empresas de ${esc(uName(UNI))}.` : "Personas y empresas de todas las unidades."} Una sola ficha por RUT o por teléfono.</p></div>
     <div class="actions"><button class="btn primary" id="c-new">${ico("plus", 16)} Nuevo lead</button></div></div>
     <div class="filters"><form id="f-cli" style="flex:1 1 280px;max-width:420px"><input class="input" id="cli-q" type="search" placeholder="Nombre, RUT, rubro o comuna" value="${esc(q)}" aria-label="Buscar"></form>
       <div class="chips">${[["", "Todos"], ["personas", "Personas"], ["clientes", "Clientes"], ["prospectos", "Prospectos"]].map(([k, t]) => `<a class="chip ${f === k ? "on" : ""}" href="${link({ f: k, p: 0 })}">${t}</a>`).join("")}</div></div>
@@ -1904,14 +1996,16 @@ async function viewClientes(params) {
   $("#f-cli").onsubmit = (e) => { e.preventDefault(); location.hash = link({ q: $("#cli-q").value.trim(), p: 0 }); };
   try {
     const d = await rpc("app_empresas", { p_q: q || null, p_filtro: f || null, p_pagina: pg });
+    // con una línea elegida, solo las fichas de esa línea (la base ya limita a las líneas de cada usuario)
+    if (UNI) d.filas = d.filas.filter((r) => (r.unidades || "").split(",").some((u) => enLinea(u)));
     const pages = Math.ceil(d.total / 50);
     $("#cl").innerHTML = d.filas.length ? `<section class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cliente</th><th>RUT</th><th>Contacto</th><th>Ubicación</th><th class="num">Flota</th><th>Unidades</th><th>Estado</th></tr></thead><tbody>
       ${d.filas.map((r) => `<tr class="click" data-id="${r.id}"><td><div class="name">${esc(r.nombre)}</div><div class="sub">${r.tipo === "persona" ? "Persona" : esc(r.rubro || "Empresa")}</div></td>
         <td class="num" style="text-align:left">${esc(fmtRut(r.rut)) || '<span class="faint">—</span>'}</td><td><div>${esc(r.telefono || "")}</div><div class="sub">${esc(r.email || "")}</div></td><td>${esc([r.comuna, r.region].filter(Boolean).join(", ") || "—")}</td>
         <td class="num">${r.flota ? int(r.flota) : "—"}</td><td>${(r.unidades || "").split(",").filter(Boolean).map(unidadPill).join(" ")}</td>
         <td>${r.cliente ? '<span class="pill ok">Cliente</span>' : r.etapa ? `<span class="pill">${esc(etapaTxt(r.etapa))}</span>` : '<span class="faint">—</span>'}</td></tr>`).join("")}
-      </tbody></table></div><div class="pager"><span>${int(d.total)} registros · página ${pg + 1} de ${Math.max(pages, 1)}</span>${pg > 0 ? `<a class="btn sm" href="${link({ p: pg - 1 })}">Anterior</a>` : ""}${pg + 1 < pages ? `<a class="btn sm" href="${link({ p: pg + 1 })}">Siguiente</a>` : ""}</div></section>`
-      : `<div class="card">${empty("search", "Sin resultados", "Prueba con otro nombre o con el RUT sin puntos.")}</div>`;
+      </tbody></table></div><div class="pager"><span>${UNI ? `${int(d.filas.length)} de ${esc(uName(UNI))} en esta página · ` : ""}${int(d.total)} registros · página ${pg + 1} de ${Math.max(pages, 1)}</span>${pg > 0 ? `<a class="btn sm" href="${link({ p: pg - 1 })}">Anterior</a>` : ""}${pg + 1 < pages ? `<a class="btn sm" href="${link({ p: pg + 1 })}">Siguiente</a>` : ""}</div></section>`
+      : `<div class="card">${empty("search", "Sin resultados", UNI && pg + 1 < pages ? `No hay fichas de ${esc(uName(UNI))} en esta página. <a href="${link({ p: pg + 1 })}">Ver la siguiente</a>.` : "Prueba con otro nombre o con el RUT sin puntos.")}</div>`;
     $$("#cl tr[data-id]").forEach((tr) => tr.onclick = () => (location.hash = "#/cliente/" + tr.dataset.id));
   } catch (e) { $("#cl").innerHTML = fail(e); }
 }
@@ -2254,13 +2348,15 @@ function finRango(k) {
 function finCtx(params, ruta) {
   const pre = params.get("r") || (params.get("desde") ? "" : "anio");
   const [d0, d1] = pre ? finRango(pre) : [params.get("desde"), params.get("hasta")];
-  const per = params.get("per") || (pre === "mes" ? "mes" : "mes"), u = params.get("u") || "", neto = params.get("iva") !== "1";
+  // con una línea elegida, finanzas es solo de esa línea (2.20.0); en Grupo se puede filtrar por unidad
+  const per = params.get("per") || (pre === "mes" ? "mes" : "mes"), u = UNI || params.get("u") || "", neto = params.get("iva") !== "1";
   const link = (o) => { const p = new URLSearchParams({ r: pre, desde: pre ? "" : d0, hasta: pre ? "" : d1, per, u, iva: neto ? "" : "1", ...o }); [...p.keys()].forEach((k) => !p.get(k) && p.delete(k)); return `#/${ruta}?` + p; };
   return { pre, d0, d1, per, u, neto, link };
 }
 function finHead(ruta, titulo, sub, ctx, opts = {}) {
+  if (UNI) { titulo = `${titulo} · ${esc(uName(UNI))}`; opts = { ...opts, unidad: false }; }
   return `<div class="page-head no-print"><div><h1>${titulo}</h1><p>${sub}</p></div><div class="actions">${opts.actions || ""}</div></div>
-    <div class="tabs no-print">${FIN_TABS.map(([r, t]) => `<a href="#/${r}" class="${r === ruta ? "on" : ""}">${t}</a>`).join("")}</div>
+    <div class="tabs no-print">${FIN_TABS.filter(([r]) => !UNI || r !== "importar").map(([r, t]) => `<a href="#/${r}" class="${r === ruta ? "on" : ""}">${t}</a>`).join("")}</div>
     ${ctx ? `<div class="filters no-print"><div class="chips">${FIN_PRESETS.map(([k, t]) => `<a class="chip ${ctx.pre === k ? "on" : ""}" href="${ctx.link({ r: k, desde: "", hasta: "" })}">${t}</a>`).join("")}</div>
       <form class="daterange">${ico("cal", 15)}<input type="date" id="fr-d" value="${ctx.d0}" aria-label="Desde"><span class="faint">→</span><input type="date" id="fr-h" value="${ctx.d1}" aria-label="Hasta"></form>
       ${opts.per !== false ? `<select class="input" id="fr-per" style="width:auto;height:38px" aria-label="Agrupar por">${[["mes", "Por mes"], ["trimestre", "Por trimestre"], ["semestre", "Por semestre"], ["anio", "Por año"]].map(([k, t]) => `<option value="${k}" ${ctx.per === k ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
@@ -2338,8 +2434,18 @@ async function viewFlujo(params) {
     { iva: false, unidad: false, actions: `<button class="btn" id="fl-csv">${ico("dl", 16)} Exportar CSV</button><button class="btn primary" id="fl-pdf">${ico("doc", 16)} PDF</button>` }) + `<div id="fin">${loading(8)}</div>`;
   bindFin(ctx);
   try {
-    const d = await rpc("app_flujo", { p_desde: ctx.d0, p_hasta: ctx.d1, p_periodo: ctx.per });
-    const pers = d.periodos, F = d.filas;
+    // por línea: cobros, pagos y movimientos de esa línea, sin saldo bancario (las cuentas son del grupo; core_v95)
+    let d, parcial = false;
+    if (!UNI) d = await rpc("app_flujo", { p_desde: ctx.d0, p_hasta: ctx.d1, p_periodo: ctx.per });
+    else {
+      try { d = await rpc("app_flujo", { p_desde: ctx.d0, p_hasta: ctx.d1, p_periodo: ctx.per, p_unidad: UNI }); }
+      catch { // base sin core_v95: se filtra lo que trae unidad (cobros, por cobrar, por pagar)
+        d = await rpc("app_flujo", { p_desde: ctx.d0, p_hasta: ctx.d1, p_periodo: ctx.per }); parcial = true;
+        d = { ...d, por_linea: true, saldo_inicial: 0, cuentas: [], filas: d.filas.filter((r) => r.seccion === "cobros" && enLinea(r.concepto)),
+          por_cobrar: (d.por_cobrar || []).filter((x) => enLinea(x.unidad)), por_pagar: (d.por_pagar || []).filter((x) => enLinea(x.unidad)) };
+      }
+    }
+    const pers = d.periodos, F = d.filas, porLinea = !!(UNI && d.por_linea);
     const sum = (f) => { const o = {}; pers.forEach((p) => (o[p] = 0)); F.filter(f).forEach((r) => (o[r.periodo] = (o[r.periodo] || 0) + Number(r.monto || 0))); o._t = pers.reduce((a, p) => a + o[p], 0); return o; };
     const rows = []; const secs = [["cobros", "Cobros de clientes", 1], ["otros_ingresos", "Otros ingresos", 1], ["pagos_costos", "Pagos de costos directos", -1], ["pagos_gastos", "Pagos de gastos", -1], ["otros_egresos", "Otros egresos", -1]];
     const neto = {}; pers.forEach((p) => (neto[p] = 0)); neto._t = 0;
@@ -2355,26 +2461,29 @@ async function viewFlujo(params) {
     const pc = d.por_cobrar || [], pp = d.por_pagar || [];
     const tramo = (x) => x.dias <= 30 ? 0 : x.dias <= 60 ? 1 : 2; const tr = [0, 0, 0]; pc.forEach((x) => (tr[tramo(x)] += Number(x.monto)));
     $("#fin").innerHTML = `
-      ${!d.cuentas?.length ? `<div class="alert info no-print">${ico("info", 18)}<div><b>Agrega tus cuentas bancarias con su saldo y fecha</b> para que el flujo parta del saldo real. Mientras tanto se calcula desde $0.</div></div>` : ""}
+      ${porLinea ? `<div class="alert info no-print">${ico("info", 18)}<div><b>Caja de ${esc(uName(UNI))}:</b> lo que esta línea cobró y pagó en el período. El saldo de las cuentas bancarias es del grupo y se ve en Grupo → Flujo de caja.${parcial ? " Los pagos por línea se verán cuando se aplique la actualización de la base (core_v95)." : ""}</div></div>`
+        : !d.cuentas?.length ? `<div class="alert info no-print">${ico("info", 18)}<div><b>Agrega tus cuentas bancarias con su saldo y fecha</b> para que el flujo parta del saldo real. Mientras tanto se calcula desde $0.</div></div>` : ""}
       <div class="kpis">
-        <div class="kpi"><span class="l">Saldo inicial</span><span class="v">${clpM(ini._t)}</span><span class="s">${d.cuentas?.length ? d.cuentas.length + " cuentas" : "sin cuentas registradas"}</span></div>
+        ${porLinea ? `<div class="kpi"><span class="l">Cobrado</span><span class="v">${clpM(sum((r) => r.seccion === "cobros")._t)}</span><span class="s">en el período</span></div>`
+        : `<div class="kpi"><span class="l">Saldo inicial</span><span class="v">${clpM(ini._t)}</span><span class="s">${d.cuentas?.length ? d.cuentas.length + " cuentas" : "sin cuentas registradas"}</span></div>`}
         <div class="kpi"><span class="l">Flujo neto del período</span><span class="v ${neto._t < 0 ? "bad" : ""}">${clpM(neto._t)}</span><span class="s">entradas menos salidas</span></div>
-        <div class="kpi"><span class="l">Saldo final</span><span class="v ${fin._t < 0 ? "bad" : ""}">${clpM(fin._t)}</span><span class="s">al ${fecha(ctx.d1)}</span></div>
+        ${porLinea ? `<div class="kpi"><span class="l">Pagado</span><span class="v">${clpM(sum((r) => r.seccion === "pagos_costos" || r.seccion === "pagos_gastos")._t)}</span><span class="s">costos y gastos de la línea</span></div>`
+        : `<div class="kpi"><span class="l">Saldo final</span><span class="v ${fin._t < 0 ? "bad" : ""}">${clpM(fin._t)}</span><span class="s">al ${fecha(ctx.d1)}</span></div>`}
         <div class="kpi"><span class="l">Por cobrar</span><span class="v ${tr[2] ? "warn" : ""}">${clpM(pc.reduce((a, x) => a + Number(x.monto), 0))}</span><span class="s">${clpM(tr[2])} con más de 60 días</span></div>
       </div>
-      <section class="card"><div class="card-h"><h3>Flujo de caja · Carclass Group</h3><span class="r faint" style="font-size:12px">CLP con IVA · base caja</span></div>
+      <section class="card"><div class="card-h"><h3>Flujo de caja · ${UNI ? esc(uName(UNI)) : "Carclass Group"}</h3><span class="r faint" style="font-size:12px">CLP con IVA · base caja</span></div>
         <div class="tbl-wrap"><table class="tbl eerr"><thead><tr><th>Concepto</th>${pers.map((p) => `<th class="num">${esc(perTxt(p))}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>
-          <tr class="e-tot"><td>Saldo inicial</td>${pers.map((p) => `<td class="num">${clp(ini[p])}</td>`).join("")}<td class="num"><b>${clp(ini._t)}</b></td></tr>
+          ${porLinea ? "" : `<tr class="e-tot"><td>Saldo inicial</td>${pers.map((p) => `<td class="num">${clp(ini[p])}</td>`).join("")}<td class="num"><b>${clp(ini._t)}</b></td></tr>`}
           ${rows.map((r) => `<tr class="e-${r.k}"><td>${esc(r.t)}</td>${pers.map((p) => `<td class="num ${r.sg < 0 && r.v[p] ? "neg" : ""}">${c(r.v[p], r.sg)}</td>`).join("")}<td class="num ${r.sg < 0 ? "neg" : ""}"><b>${c(r.v._t, r.sg)}</b></td></tr>`).join("") || `<tr><td colspan="${pers.length + 2}" class="muted">Sin cobros ni pagos en el período.</td></tr>`}
           <tr class="e-big"><td>Flujo neto</td>${pers.map((p) => `<td class="num ${neto[p] < 0 ? "neg" : ""}">${c(neto[p])}</td>`).join("")}<td class="num ${neto._t < 0 ? "neg" : ""}"><b>${c(neto._t)}</b></td></tr>
-          <tr class="e-big"><td>Saldo final</td>${pers.map((p) => `<td class="num ${fin[p] < 0 ? "neg" : ""}">${clp(fin[p])}</td>`).join("")}<td class="num"><b>${clp(fin._t)}</b></td></tr>
+          ${porLinea ? "" : `<tr class="e-big"><td>Saldo final</td>${pers.map((p) => `<td class="num ${fin[p] < 0 ? "neg" : ""}">${clp(fin[p])}</td>`).join("")}<td class="num"><b>${clp(fin._t)}</b></td></tr>`}
         </tbody></table></div></section>
       <div class="grid2">
         <section class="card"><div class="card-h"><h3>Por cobrar</h3><span class="badge ${pc.length ? "warn" : ""}">${pc.length}</span><span class="r faint" style="font-size:12px">0–30 d ${clpM(tr[0])} · 31–60 d ${clpM(tr[1])} · +60 d ${clpM(tr[2])}</span></div>
           ${pc.length ? `<div class="tbl-wrap" style="max-height:420px"><table class="tbl"><thead><tr><th>Cliente</th><th>Unidad</th><th class="num">Monto</th><th class="num">Días</th><th></th></tr></thead><tbody>${pc.map((x) => `<tr><td><div class="name">${esc(x.cliente || "—")}</div><div class="sub">${esc([x.documento, fecha(x.fecha)].filter(Boolean).join(" · "))}</div></td><td>${unidadPill(x.unidad)}</td><td class="num">${clp(x.monto)}</td><td class="num"><span class="pill ${x.dias > 60 ? "bad" : x.dias > 30 ? "warn" : ""}">${x.dias}</span></td><td class="no-print"><button class="btn sm" data-cobrar="${x.id}">Cobrada</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="card-b muted">Nada pendiente de cobro.</div>`}</section>
         <div class="stack">
           <section class="card"><div class="card-h"><h3>Por pagar</h3><span class="badge">${pp.length}</span></div>${pp.length ? `<div class="tbl-wrap"><table class="tbl"><tbody>${pp.map((x) => `<tr><td><div class="name">${esc(x.proveedor || x.descripcion || "—")}</div><div class="sub">${esc([x.documento, fecha(x.fecha)].filter(Boolean).join(" · "))}</div></td><td class="num">${clp(x.monto)}</td><td class="no-print"><button class="btn sm" data-pagar="${x.id}">Pagada</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="card-b muted">Nada pendiente de pago.</div>`}</section>
-          <section class="card"><div class="card-h"><h3>Cuentas</h3><button class="r btn sm no-print" id="fl-cta">${ico("plus", 14)} Agregar cuenta</button></div><div class="card-b" style="display:grid;gap:8px;font-size:13px">${(d.cuentas || []).map((k) => `<a class="row" href="#" data-cta='${esc(JSON.stringify(k))}' style="justify-content:space-between"><span><b>${esc(k.nombre)}</b> <span class="faint">${esc(k.banco || "")}</span></span><span>${clp(k.saldo_inicial)} <span class="faint">al ${fecha(k.fecha_saldo)}</span></span></a>`).join("") || '<span class="muted">Sin cuentas. Agrega cada cuenta con su saldo a una fecha.</span>'}</div></section>
+          <section class="card" ${porLinea ? "hidden" : ""}><div class="card-h"><h3>Cuentas</h3><button class="r btn sm no-print" id="fl-cta">${ico("plus", 14)} Agregar cuenta</button></div><div class="card-b" style="display:grid;gap:8px;font-size:13px">${(d.cuentas || []).map((k) => `<a class="row" href="#" data-cta='${esc(JSON.stringify(k))}' style="justify-content:space-between"><span><b>${esc(k.nombre)}</b> <span class="faint">${esc(k.banco || "")}</span></span><span>${clp(k.saldo_inicial)} <span class="faint">al ${fecha(k.fecha_saldo)}</span></span></a>`).join("") || '<span class="muted">Sin cuentas. Agrega cada cuenta con su saldo a una fecha.</span>'}</div></section>
         </div>
       </div>`;
     const recargar = () => viewFlujo(params);
@@ -2404,7 +2513,7 @@ async function viewRegistro(params) {
   const ctx = finCtx(params, "registro");
   const link0 = ctx.link; ctx.link = (o) => link0({ t, ...o });
   const tits = { ventas: "Nueva venta", costos: "Nuevo costo o gasto", movimientos: "Nuevo movimiento" };
-  P.innerHTML = finHead("registro", "Registro financiero", "Ventas, costos, gastos y movimientos de caja de todas las unidades. Montos con IVA; el neto se calcula solo.", ctx,
+  P.innerHTML = finHead("registro", "Registro financiero", `Ventas, costos, gastos y movimientos de caja ${UNI ? "de " + esc(uName(UNI)) : "de todas las unidades"}. Montos con IVA; el neto se calcula solo.`, ctx,
     { per: false, iva: false, actions: `<button class="btn" id="rg-csv">${ico("dl", 16)} Exportar CSV</button><button class="btn primary" id="rg-new">${ico("plus", 16)} ${tits[t]}</button>` })
     + `<div class="seg no-print">${[["ventas", "Ventas"], ["costos", "Costos y gastos"], ["movimientos", "Movimientos"]].map(([k, x]) => `<button class="${k === t ? "on" : ""}" data-t="${k}">${x}</button>`).join("")}</div><div id="fin">${loading(8)}</div>`;
   bindFin(ctx);
@@ -2441,7 +2550,7 @@ function modalFin(t, r, after, preset = {}) {
       <div class="field"><label for="fn-e">Pago</label><select class="input" id="fn-e">${opt([["pagado", "Pagado"], ["pendiente", "Pendiente"]], r?.estado_pago || "pagado")}</select></div><div class="field"><label for="fn-fe">Fecha de pago</label><input class="input" id="fn-fe" type="date" value="${r?.fecha_pago || ""}"></div></div>
     <div class="field" id="fn-vbox"><label for="fn-v">Venta asociada (para calcular su margen)</label><select class="input" id="fn-v"><option value="">Sin venta asociada (gasto general)</option>${(preset.venta_id || r?.venta_id) ? `<option value="${esc(preset.venta_id || r.venta_id)}" selected>${esc(preset.venta_txt || "Venta asociada")}</option>` : ""}</select></div>`;
   if (t === "movimientos") body = `<div class="row"><div class="field"><label for="fn-f">Fecha</label><input class="input" id="fn-f" type="date" value="${r?.fecha || hoyISO()}"></div><div class="field"><label for="fn-tp">Tipo</label><select class="input" id="fn-tp">${opt([["ingreso", "Ingreso"], ["egreso", "Egreso"]], r?.tipo || "egreso")}</select></div><div class="field"><label for="fn-cat">Categoría</label><select class="input" id="fn-cat"></select></div></div>
-    <div class="row"><div class="field"><label for="fn-u">Unidad</label>${uSel(r?.unidad || "grupo")}</div><div class="field"><label for="fn-mo">Monto</label>${montoIn("fn-mo", r?.monto)}</div><div class="field" style="flex:0 1 160px"><label for="fn-doc">N° documento</label><input class="input" id="fn-doc" value="${esc(r?.documento || "")}"></div></div>
+    <div class="row"><div class="field"><label for="fn-u">Unidad</label>${uSel(r?.unidad || UNI || "grupo")}</div><div class="field"><label for="fn-mo">Monto</label>${montoIn("fn-mo", r?.monto)}</div><div class="field" style="flex:0 1 160px"><label for="fn-doc">N° documento</label><input class="input" id="fn-doc" value="${esc(r?.documento || "")}"></div></div>
     <div class="field"><label for="fn-d">Detalle</label><input class="input" id="fn-d" value="${esc(r?.descripcion || "")}" placeholder="Ej: aporte de socio, pago cuota préstamo, IVA de octubre"></div>`;
   const nombres = { ventas: "venta", costos: "costo o gasto", movimientos: "movimiento" };
   const g = (id) => $("#" + id)?.value ?? null;
@@ -2555,16 +2664,40 @@ const ROLES = [["Dueño", MODULOS.map(() => "total")], ["Administrador de finanz
 async function viewEquipo() {
   setActive("equipo");
   const P = $("#page");
-  P.innerHTML = `<div class="page-head"><div><h1>Equipo</h1><p>Usuarios, roles y permisos por módulo. Por ahora Felipe es el único usuario; nadie más que el dueño ve finanzas.</p></div>
-    <div class="actions"><button class="btn primary" disabled title="Se habilita cuando Felipe lo pida">${ico("plus", 16)} Invitar usuario</button></div></div><div id="eq">${loading(3)}</div>`;
+  const dueno = ME.rol === "dueno";
+  P.innerHTML = `<div class="page-head"><div><h1>Equipo y roles</h1><p>Cada usuario tiene un rol y sus líneas de negocio. Quien tiene una sola línea entra directo a su menú, sin el selector ni el Grupo; las finanzas de su línea solo si se las habilitas.</p></div>
+    <div class="actions"><button class="btn primary" disabled title="Se habilita cuando Felipe lo pida">${ico("plus", 16)} Invitar usuario</button></div></div>
+    ${dueno ? `<section class="card"><div class="card-h"><h3>Ver Core como…</h3><span class="r faint" style="font-size:12px">vista previa en este dispositivo; los permisos reales los aplica la base</span></div>
+      <div class="card-b"><p class="muted" style="margin:0 0 12px">Mira cómo se ve la app para alguien que maneja un solo negocio: su menú, su bandeja, sus tareas y sus avisos.</p>
+      <div class="row" style="gap:8px">${Object.entries(VER_COMO).map(([k, t]) => `<button class="btn" data-vercomo="${k}" style="--c:${UNIDADES[k].c}"><span class="ldot"></span> ${esc(t.replace(/^un /, "").replace(/^./, (c) => c.toUpperCase()))}</button>`).join("")}</div></div></section>` : ""}
+    <div id="eq">${loading(3)}</div>`;
+  $$("[data-vercomo]").forEach((b) => b.onclick = () => verComo(b.dataset.vercomo));
   try {
     const u = await rpc("app_equipo");
-    $("#eq").innerHTML = `<section class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Usuario</th><th>Rol</th><th>Unidades</th><th>Finanzas</th><th>Último ingreso</th><th>Estado</th></tr></thead><tbody>
-      ${u.map((x) => `<tr><td><div class="row" style="align-items:center;gap:10px;flex-wrap:nowrap"><span class="avatar">${esc(initials(x.nombre || x.email))}</span><div><div class="name">${esc(x.nombre || "—")}</div><div class="sub">${esc(x.email)}</div></div></div></td><td>${x.rol === "dueno" ? "Dueño" : esc(x.rol)}</td><td>${(x.unidades || []).filter((k) => k !== "grupo").map(unidadPill).join(" ")}</td><td>${x.ve_finanzas ? '<span class="pill ok">sí</span>' : '<span class="pill">no</span>'}</td><td>${fechaHora(x.ultimo_ingreso)}</td><td>${x.activo ? '<span class="pill ok">activo</span>' : '<span class="pill">inactivo</span>'}</td></tr>`).join("")}
+    const rolTxt = (r) => ({ dueno: "Dueño", operador: "Operador", ejecutivo: "Ejecutivo" }[r] || r);
+    $("#eq").innerHTML = `<section class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Usuario</th><th>Rol</th><th>Líneas</th><th>Finanzas</th><th>Último ingreso</th><th>Estado</th>${dueno ? "<th></th>" : ""}</tr></thead><tbody>
+      ${u.map((x, i) => `<tr><td><div class="row" style="align-items:center;gap:10px;flex-wrap:nowrap"><span class="avatar">${esc(initials(x.nombre || x.email))}</span><div><div class="name">${esc(x.nombre || "—")}</div><div class="sub">${esc(x.email)}</div></div></div></td><td>${rolTxt(x.rol)}</td><td>${x.rol === "dueno" || (x.unidades || []).includes("grupo") ? '<span class="pill">Todo el grupo</span> ' : ""}${(x.unidades || []).filter((k) => k !== "grupo" && k !== "somosb2b").map(unidadPill).join(" ")}</td><td>${x.ve_finanzas ? '<span class="pill ok">sí</span>' : '<span class="pill">no</span>'}</td><td>${fechaHora(x.ultimo_ingreso)}</td><td>${x.activo ? '<span class="pill ok">activo</span>' : '<span class="pill">inactivo</span>'}</td>${dueno ? `<td>${x.rol === "dueno" ? "" : `<button class="btn sm" data-eq="${i}">Editar</button>`}</td>` : ""}</tr>`).join("")}
       </tbody></table></div></section>
       <section class="card"><div class="card-h"><h3>Permisos por módulo y rol</h3><span class="r faint" style="font-size:12px">roles previstos; se crean cuando se sumen Stephanie, Jorge y Bryan</span></div><div class="tbl-wrap"><table class="tbl perm"><thead><tr><th>Módulo</th>${ROLES.map(([r]) => `<th>${r}</th>`).join("")}</tr></thead><tbody>
       ${MODULOS.map((m, i) => `<tr><td>${m}</td>${ROLES.map(([, p]) => `<td>${p[i] === "total" ? '<span class="pill ok">total</span>' : p[i] === "ver" ? '<span class="pill info">ver</span>' : '<span class="faint">—</span>'}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+    $$("[data-eq]").forEach((b) => b.onclick = () => modalUsuario(u[b.dataset.eq], () => viewEquipo()));
   } catch (e) { $("#eq").innerHTML = fail(e); }
+}
+function modalUsuario(x, after) {
+  const un = x.unidades || [];
+  const lineas = [["blackgps", "BlackGPS (incluye somosB2B)"], ["carclass", "Carclass"], ["nom", "NOM"], ["carwash", "Carwash.hf"], ["grupo", "Todo el grupo (ve el Grupo y todas las líneas)"]];
+  const root = modal(`Rol de ${esc(x.nombre || x.email)}`, `
+    <div class="field"><label for="us-r">Rol</label><select class="input" id="us-r"><option value="ejecutivo" ${x.rol === "ejecutivo" ? "selected" : ""}>Ejecutivo comercial</option><option value="operador" ${x.rol === "operador" ? "selected" : ""}>Operador</option></select></div>
+    <div class="field"><span class="lbl">Líneas que maneja</span><div style="display:grid;gap:6px">${lineas.map(([k, t]) => `<label class="check-row"><input type="checkbox" data-us-l="${k}" ${un.includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
+    <label class="check-row"><input type="checkbox" id="us-f" ${x.ve_finanzas ? "checked" : ""}> Ve las finanzas de sus líneas</label>
+    <label class="check-row"><input type="checkbox" id="us-a" ${x.activo ? "checked" : ""}> Usuario activo</label>
+    <p class="faint" style="margin:0;font-size:12px">Con una sola línea entra directo a su menú. Las finanzas del grupo (flujo con cuentas bancarias, importar) son solo del dueño o de quien tenga «Todo el grupo».</p>`, async () => {
+    const unidades = $$("[data-us-l]", root).filter((c) => c.checked).map((c) => c.dataset.usL);
+    if (!unidades.length) throw new Error("Marca al menos una línea.");
+    try { await rpc("app_usuario_guardar", { p: { email: x.email, rol: $("#us-r", root).value, unidades, ve_finanzas: $("#us-f", root).checked, activo: $("#us-a", root).checked } }); }
+    catch (e) { throw new Error(/app_usuario_guardar|does not exist|schema cache/i.test(e.message) ? "Falta aplicar la actualización de la base (core_v95) para guardar roles." : e.message); }
+    toast("Rol guardado"); after && after();
+  }, "Guardar");
 }
 
 /* ---------- ayuda ---------- */
@@ -2839,7 +2972,7 @@ function modalTarea(after, preset = {}) {
   const root = modal("Nueva tarea", `
     <div class="field"><label for="t-tit">Qué hay que hacer</label><input class="input" id="t-tit"></div>
     <div class="field"><label for="t-desc">Detalle</label><textarea class="input" id="t-desc" style="min-height:70px"></textarea></div>
-    <div class="row"><div class="field"><label for="t-u">Unidad</label><select class="input" id="t-u">${unis.map((k) => `<option value="${k}" ${k === (preset.unidad || "grupo") ? "selected" : ""}>${uName(k)}</option>`).join("")}</select></div>
+    <div class="row"><div class="field"><label for="t-u">Unidad</label><select class="input" id="t-u">${unis.map((k) => `<option value="${k}" ${k === (preset.unidad || UNI || "grupo") ? "selected" : ""}>${uName(k)}</option>`).join("")}</select></div>
     <div class="field"><label for="t-resp">Responsable</label><input class="input" id="t-resp" value="${esc((ME.nombre || "").split(" ")[0])}"></div></div>
     <div class="row"><div class="field"><label for="t-v">Vence</label><input class="input" id="t-v" type="date" value="${diaHabil(1)}"></div>
     <div class="field"><span class="lbl">Prioridad</span>${seg("prio", [["alta", "Alta"], ["media", "Media"], ["baja", "Baja"]], "media")}</div></div>`,
@@ -2907,7 +3040,8 @@ async function render() {
       $("#app").innerHTML = `<div class="login-form" style="min-height:100vh"><div class="card" style="max-width:420px">${empty("team", "Tu usuario no tiene acceso a Carclass Core", "Pídele a Felipe que te habilite.")}<div style="text-align:center;padding:0 0 20px"><button class="btn" id="lo">Salir</button></div></div></div>`;
       $("#lo").onclick = async () => { await sb.auth.signOut(); render(); }; return;
     }
-    const lg = lsGet("cc_linea", ""); UNI = unidadesMias().includes(lg) ? lg : ""; shell(); setLinea(UNI); cargarAvisos(); clearInterval(render._t); render._t = setInterval(cargarAvisos, 60000);
+    aplicarVerComo();
+    UNI = lineaInicial(ME.vista_previa ? "" : lsGet("cc_linea", "")); shell(); setLinea(UNI); cargarAvisos(); clearInterval(render._t); render._t = setInterval(cargarAvisos, 60000);
     setTimeout(() => onboarding(), 400);
     setTimeout(() => revisarPush().catch(() => {}), 1500);
   }
@@ -2915,6 +3049,8 @@ async function render() {
   const [r, a1, a2] = path.split("/");
   const params = new URLSearchParams(qs || "");
   window.scrollTo(0, 0);
+  // quien no es dueño (o la vista previa) solo entra a los módulos del menú de su línea, más fichas y documentos
+  if (ME.rol !== "dueno" && !["cliente", "cot", "tasacion", "dashboard"].includes(r) && !navHTML().includes(`data-r="${r}"`)) { location.hash = "#/dashboard"; return; }
   const R = { llamar: () => { location.href = "/llamar/"; }, director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
