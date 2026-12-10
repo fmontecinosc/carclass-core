@@ -150,7 +150,7 @@ En modo `observar` solo corren las de lectura, más `asignar_unidad`, `actualiza
 - **«Solo cerámico»** → Se puede y queda impecable, pero no frena piquetes.
 - **«En otro lado es más barato»** → Instaladores oficiales XPEL, dealer oficial Hiendcar, corrección incluida, control de calidad con fotos y garantía según la línea.
 - **«Carwash me sale más barato»** → Taller cerrado, unos 2 días y corrección prolija; Carwash.hf es un servicio más simple, también válido.
-- **«¿Quién lo hace?»** → Hiendcar, dealer oficial XPEL, en su taller de Quilicura, con el control de calidad de Carclass.
+- **«¿Quién lo hace?»** → Hiendcar, instalador oficial XPEL, en su taller de Quilicura, con el control de calidad de Carclass.
 
 ---
 

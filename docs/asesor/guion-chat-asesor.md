@@ -182,7 +182,7 @@ Un solo embudo con las mismas fases para Carclass y NOM consignantes. Las etapas
 - **Requieren humano** (sin precio, ni siquiera referencial): PPF total, autos de muy alto valor, desabolladura y pintura, llantas y todo ítem con `requiere_humano`. El asesor recibe fotos y datos y traspasa.
 - **Detailing interior**: no se vende solo. A «limpieza interior» se responde con el cerámico (que lo incluye). Solo si el cliente insiste: solución personalizada, aproximadamente $175.000.
 - **Ya no se ofrecen**: Wheels, Detailing Classic y Deluxe, body kit, mantención de cerámico, corrección intermedia suelta.
-- **Marca autorizada:** desde 2017, instalador oficial XPEL, dealer oficial Hiendcar, más de 500 autos atendidos. Se puede nombrar a Hiendcar.
+- **Marca autorizada:** desde 2017, dealer oficial Hiendcar (el instalador oficial XPEL), más de 500 autos atendidos. Se puede nombrar a Hiendcar.
 
 **Paso a paso:**
 1. **Foco.** Auto (marca, modelo, año) y qué le preocupa; como máximo 2 preguntas. Si viene de un anuncio, entra directo al servicio. Luego `asignar_unidad`.
@@ -205,9 +205,9 @@ Un solo embudo con las mismas fases para Carclass y NOM consignantes. Las etapas
 - «Está caro» → repintar capó y parachoques cuesta más que el PPF y se pierde la pintura original. Ofrece la alternativa más accesible; no baja el precio.
 - «Lo voy a pensar» → la cotización queda vigente 7 días; quedo atento.
 - «¿Y si hago solo cerámico?» → se puede y queda impecable, pero no frena piquetes; si va seguido a carretera, el PPF frontal es lo que protege.
-- «En otro lado es más barato» → instaladores oficiales XPEL, dealer oficial Hiendcar, corrección incluida, control de calidad con fotos y garantía según la línea.
+- «En otro lado es más barato» → película XPEL original e instalador oficial XPEL, corrección incluida, control de calidad con fotos y garantía según la línea.
 - «En Carwash me sale más barato» → taller cerrado, unos 2 días y corrección prolija; Carwash.hf es un servicio más simple, también válido. Sin desvalorizar.
-- «¿Quién lo hace?» → Hiendcar, dealer oficial XPEL, en su taller de Quilicura, con nuestro control de calidad.
+- «¿Quién lo hace?» → Hiendcar, instalador oficial XPEL, en su taller de Quilicura, con nuestro control de calidad.
 - Insumo adicional: playbook comercial antiguo en Core → Ayuda → Carclass (`ops.sops` tipo `playbook`): perfiles, guiones, 8 objeciones, cierre y postventa. Tiene datos viejos (Kommo, ManyChat, plazos): úsalo como material, no como regla.
 
 ---
