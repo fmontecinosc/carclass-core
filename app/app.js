@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.17.0";
+const VERSION = "2.18.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -1908,29 +1908,63 @@ async function viewCliente(id) {
     const c0 = d.contactos.find((c) => c.decisor) || d.contactos[0];
     const tel = c0?.telefono || e.telefono; const wa = waLink(tel);
     const abiertas = d.oportunidades.filter((o) => o.estado === "abierta");
+    const ultima = d.actividades.find((a) => a.tipo !== "sistema");
+    const opPrin = abiertas[0] || d.oportunidades[0];
+    const resp = d.oportunidades.map((o) => o.primera_respuesta_en).filter(Boolean).sort()[0];
+    const origen = opPrin?.canal || e.origen;
+    const marcas = [...new Set((abiertas.length ? abiertas : d.oportunidades).map((o) => o.unidad))];
+    const ubic = [e.comuna, e.region].filter(Boolean).join(", ");
+    const copyBtn = (v, t) => v ? `<button type="button" class="btn ghost sm icon lf-copy" data-copy="${esc(v)}" title="Copiar ${t}" aria-label="Copiar ${t}">${ico("doc", 14)}</button>` : "";
+    const lf = (t, html) => `<div class="lf"><div class="lf-l">${t}</div><div class="lf-v">${html}</div></div>`;
+    const TIPOS_ACT = [["nota", "Nota manual"], ["llamada", "Llamada"], ["whatsapp", "WhatsApp"], ["correo", "Correo"], ["reunion", "Reunión"]];
+    const tipoTxt = (t) => (TIPOS_ACT.find((x) => x[0] === t) || [0, t === "visita" ? "Visita" : t === "sistema" ? "Sistema" : String(t || "")])[1];
+    const resTxt = (r) => ([...RESULTADOS, ...RESULTADOS_B2C].find((x) => x[0] === r) || [0, String(r || "").replace(/_/g, " ")])[1];
+    const actItem = (a) => {
+      const sys = a.tipo === "sistema"; const nota = String(a.nota || "").trim();
+      const nl = nota.indexOf("\n");
+      const titulo = sys ? prettySistema(nota) : nl > 0 ? nota.slice(0, nl) : tipoTxt(a.tipo);
+      const cuerpo = sys ? "" : nl > 0 ? nota.slice(nl + 1).trim() : nota;
+      return `<div class="act ${sys ? "sys" : ""}"><span class="act-ic">${ico(tipoIco[a.tipo] || "dot", 16)}</span><div class="act-card">
+        <div class="act-h"><b>${esc(titulo)}</b><span class="act-d mono">${esc(fechaHora(a.fecha))}</span></div>
+        ${!sys && (nl > 0 || a.resultado) ? `<div class="act-tags">${nl > 0 ? `<span class="pill">${esc(tipoTxt(a.tipo))}</span>` : ""}${a.resultado ? `<span class="pill gold">${esc(resTxt(a.resultado))}</span>` : ""}</div>` : ""}
+        ${cuerpo ? `<div class="act-b">${esc(cuerpo)}</div>` : ""}
+        <div class="act-a">${ico("team", 12)} ${esc(a.autor || "sistema")}</div></div></div>`;
+    };
     P.innerHTML = `
-    <div class="ficha-head"><div class="av">${esc(initials(e.nombre))}</div>
-      <div class="info"><div class="faint" style="font-size:12.5px">${persona ? "Persona" : "Empresa"} · creada ${fecha(e.creado_en)}${e.origen ? ` · origen ${esc(CANAL_TXT[e.origen] || e.origen)}` : ""}</div><h1>${esc(e.nombre)}</h1>
-        <div class="facts">${e.rut ? `<span>RUT <b>${esc(fmtRut(e.rut))}</b></span>` : ""}${e.rubro ? `<span>${esc(e.rubro)}</span>` : ""}${e.tamano_flota ? `<span><b>${int(e.tamano_flota)}</b> vehículos</span>` : ""}${e.comuna || e.region ? `<span>${esc([e.comuna, e.region].filter(Boolean).join(", "))}</span>` : ""}${tel ? `<a href="tel:${esc(tel)}">${esc(tel)}</a>` : ""}${e.email ? `<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : ""}</div></div>
-      <div class="actions row" style="gap:8px">${wa ? `<a class="btn primary" href="${wa}" target="_blank" rel="noopener">${ico("chat", 16)} WhatsApp</a>` : ""}<button class="btn" id="f-edit">${ico("note", 16)} Editar</button><button class="btn" id="f-tarea">${ico("tasks", 16)} Nueva tarea</button><button class="btn" id="f-lead">${ico("plus", 16)} Nueva oportunidad</button></div></div>
-    <div class="grid-main">
+    <a class="lead-back" href="#/clientes">${ico("left", 14)} Volver a Clientes</a>
+    <div class="lead-head">
+      <div class="lead-title">
+        <div class="row" style="align-items:center;gap:10px"><h1>${esc(e.nombre)}</h1>${opPrin ? `<span class="pill lead-estado">${esc(uName(opPrin.unidad))} · ${esc(opPrin.estado === "abierta" ? etapaTxt(opPrin.etapa) : opPrin.estado)}</span>` : ""}</div>
+        <div class="row lead-chips">${e.tamano_flota ? `<span class="lead-chip">${ico("car", 15)} Cantidad: ${int(e.tamano_flota)} vehículos</span>` : ""}<span class="lead-chip muted">${persona ? "Persona" : "Empresa"}${e.rut ? ` · RUT ${esc(fmtRut(e.rut))}` : ""}</span></div>
+      </div>
+      <div class="actions row" style="gap:8px">${wa ? `<a class="btn primary" href="${wa}" target="_blank" rel="noopener">${ico("chat", 16)} WhatsApp</a>` : ""}<button class="btn" id="f-edit">${ico("note", 16)} Editar</button><button class="btn" id="f-tarea">${ico("tasks", 16)} Nueva tarea</button><button class="btn" id="f-lead">${ico("plus", 16)} Nueva oportunidad</button></div>
+    </div>
+    <div class="lead-grid">
       <div class="stack">
+        <section class="card"><div class="card-h"><h3 class="lead-h3">${ico("info", 16)} Ficha del lead</h3></div>
+          <div class="card-b lead-ficha">
+            ${lf("Contacto directo", c0 ? `<b>${esc(c0.nombre)}</b>${c0.cargo ? `<div class="muted">${esc(c0.cargo)}</div>` : ""}` : `<b>${esc(e.nombre)}</b>`)}
+            ${lf("Teléfono / WhatsApp", tel ? `<span class="row" style="gap:4px;align-items:center"><a href="tel:${esc(tel)}">${ico("call", 14)} ${esc(tel)}</a>${copyBtn(tel, "teléfono")}</span>` : '<span class="faint">Sin teléfono</span>')}
+            ${lf("Correo electrónico", (c0?.email || e.email) ? `<span class="row" style="gap:4px;align-items:center"><a class="mono" href="mailto:${esc(c0?.email || e.email)}">${esc(c0?.email || e.email)}</a>${copyBtn(c0?.email || e.email, "correo")}</span>` : '<span class="faint">Sin correo</span>')}
+            ${lf("Región", ubic ? esc(ubic) : '<span class="faint">Sin registro</span>')}
+            <hr>
+            ${lf("Interés de negocio", `${e.rubro ? `<span class="lead-tag">Vertical: ${esc(e.rubro)}</span>` : ""}<div>Marca: ${marcas.length ? marcas.map((u) => `<b>${esc(uName(u))}</b>`).join(", ") : '<span class="faint">sin oportunidad</span>'}</div>${e.tamano_flota ? `<div>Cantidad solicitada: <b>${int(e.tamano_flota)} vehículos</b></div>` : ""}${opPrin?.monto ? `<div>Monto estimado: <b>${clp(opPrin.monto)}</b></div>` : ""}`)}
+            <hr>
+            ${lf("Origen del lead", origen ? `<b>${esc(CANAL_TXT[origen] || origen)}</b>${opPrin?.campana ? `<div class="muted">${esc(opPrin.campana)}</div>` : ""}` : '<span class="faint">Sin registro</span>')}
+            <hr>
+            ${lf("Última interacción", `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">Gestión: ${ultima ? `<b style="color:var(--fg)">${esc(fechaHora(ultima.fecha))}</b> · ${esc(hace(ultima.fecha))}` : "sin registro"}</span><span class="muted">Primera respuesta: ${resp ? `<b style="color:var(--fg)">${esc(fechaHora(resp))}</b>` : "sin registro"}</span></div>`)}
+            ${d.contactos.length > 1 ? `<hr>${lf("Otros contactos", d.contactos.filter((c) => c !== c0).map((c) => `<div><b>${esc(c.nombre)}</b>${c.cargo ? ` · ${esc(c.cargo)}` : ""}${c.telefono ? ` · <a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a>` : ""}${c.email ? ` · ${esc(c.email)}` : ""}</div>`).join(""))}` : ""}
+            <hr>
+            <div class="row lead-foot"><span>Creado: ${esc(fechaHora(e.creado_en))}</span><span>${opPrin?.asisma_id ? `Asisma #${esc(opPrin.asisma_id)} · ` : ""}ID: ${esc(String(e.id).slice(0, 8))}</span></div>
+          </div></section>
+        <section class="card"><div class="card-h"><h3 class="lead-h3">${ico("right", 16)} Avanzar embudo</h3></div>
+          <div class="card-b lead-embudo">${abiertas.length ? `
+            ${abiertas.length > 1 ? `<div class="field"><label for="ae-op">Oportunidad</label><select class="input" id="ae-op">${abiertas.map((o) => `<option value="${o.id}">${esc(uName(o.unidad))}${o.flujo ? " · " + esc(o.flujo) : ""} · ${esc(etapaTxt(o.etapa))}</option>`).join("")}</select></div>` : `<input type="hidden" id="ae-op" value="${abiertas[0].id}">`}
+            <div class="field"><label for="ae-et" class="lead-caps">Seleccionar estado</label><select class="input" id="ae-et"></select></div>
+            <button class="btn primary lead-wide" id="ae-save">Actualizar estado</button><div class="err" id="ae-err"></div>`
+            : `<div class="muted" style="font-size:13px">No hay oportunidades abiertas. Usa «Nueva oportunidad» para abrir una.</div>`}</div></section>
         <section class="card"><div class="card-h"><h3>Oportunidades</h3><span class="badge">${d.oportunidades.length}</span></div>
           <div class="card-b" style="display:grid;gap:12px">${d.oportunidades.length ? d.oportunidades.map(oppCard).join("") : `<div class="muted">Sin oportunidades. Usa «Nueva oportunidad».</div>`}</div></section>
-        <section class="card"><div class="card-h"><h3>Bitácora</h3></div>
-          <div class="card-b composer">${abiertas.length ? `
-            <div class="seg" id="bt-tipo">${[["nota", "note", "Nota"], ["llamada", "call", "Llamada"], ["whatsapp", "chat", "WhatsApp"], ["correo", "mail", "Correo"], ["reunion", "meet", "Reunión"]].map(([k, i, t], n) => `<button type="button" class="${n === 0 ? "on" : ""}" data-v="${k}">${t}</button>`).join("")}</div>
-            <textarea class="input" id="bt-nota" placeholder="Qué pasó, con quién hablaste, qué pidió"></textarea>
-            <div class="row">${abiertas.length > 1 ? `<div class="field"><label for="bt-op">Oportunidad</label><select class="input" id="bt-op">${abiertas.map((o) => `<option value="${o.id}">${esc(uName(o.unidad))} · ${esc(etapaTxt(o.etapa))}</option>`).join("")}</select></div>` : `<input type="hidden" id="bt-op" value="${abiertas[0].id}">`}
-              <div class="field"><label for="bt-res">Resultado</label><select class="input" id="bt-res">${resultadosDe(abiertas[0]?.unidad).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div></div>
-            <div class="row"><div class="field"><label for="bt-acc">Próxima acción</label><input class="input" id="bt-acc" placeholder="Ej: enviar cotización, volver a llamar"></div><div class="field" style="flex:0 1 170px"><label for="bt-f">Fecha</label><input class="input" id="bt-f" type="date" value="${diaHabil(2)}"></div></div>
-            <div class="row" style="justify-content:space-between;align-items:center"><button type="button" class="btn sm ghost" disabled title="Se activa al habilitar el almacenamiento de archivos">${ico("clip", 15)} Adjuntar</button><button class="btn primary" id="bt-save">Guardar en bitácora</button></div><div class="err" id="bt-err"></div>`
-            : `<div class="muted" style="font-size:13px">Para registrar gestiones abre una oportunidad con «Nueva oportunidad».</div>`}
-          </div>
-          <div class="card-b timeline" style="border-top:1px solid var(--border)">${d.actividades.length ? d.actividades.map((a) => `<div class="tl ${a.tipo === "sistema" ? "sys" : ""}"><span class="ic">${ico(tipoIco[a.tipo] || "dot", 15)}</span><div><div class="t">${a.tipo === "sistema" ? `<span class="muted">${esc(prettySistema(a.nota))}</span>` : `<b style="text-transform:capitalize">${esc(a.tipo === "reunion" ? "reunión" : a.tipo)}</b>${a.resultado ? ` · ${esc(([...RESULTADOS, ...RESULTADOS_B2C].find((r) => r[0] === a.resultado) || [0, a.resultado.replace(/_/g, " ")])[1])}` : ""}${a.nota ? `<div class="muted">${esc(a.nota)}</div>` : ""}`}</div><div class="d">${fechaHora(a.fecha)} · ${esc(a.autor || "")}</div></div></div>`).join("") : '<div class="muted">Sin gestiones todavía.</div>'}</div></section>
-      </div>
-      <div class="stack">
-        <section class="card"><div class="card-h"><h3>Contacto</h3></div><div class="card-b">${d.contactos.length ? d.contactos.map((c) => `<dl class="kv" style="margin-bottom:12px"><dt>Nombre</dt><dd><b>${esc(c.nombre)}</b>${c.decisor ? ' <span class="pill gold">decide</span>' : ""}</dd>${c.cargo ? `<dt>Cargo</dt><dd>${esc(c.cargo)}</dd>` : ""}${c.telefono ? `<dt>Teléfono</dt><dd><a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></dd>` : ""}${c.email ? `<dt>Correo</dt><dd>${esc(c.email)}</dd>` : ""}</dl>`).join("") : `<dl class="kv">${tel ? `<dt>Teléfono</dt><dd><a href="tel:${esc(tel)}">${esc(tel)}</a></dd>` : ""}${e.email ? `<dt>Correo</dt><dd>${esc(e.email)}</dd>` : ""}${!tel && !e.email ? '<dd class="muted">Sin datos de contacto.</dd>' : ""}</dl>`}</div></section>
         ${d.vehiculos?.length ? `<section class="card"><div class="card-h"><h3>Vehículos</h3><span class="badge">${d.vehiculos.length}</span></div><div class="card-b" style="display:grid;gap:10px">${d.vehiculos.map((v) => `<div><b>${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "Vehículo")}</b> ${v.anio ? `<span class="muted">${v.anio}</span>` : ""}<div class="muted" style="font-size:12.5px">${[v.patente, v.km ? int(v.km) + " km" : "", v.modalidad, v.estado].filter(Boolean).map(esc).join(" · ")}</div></div>`).join("")}</div></section>` : ""}
         ${d.tareas?.length ? `<section class="card"><div class="card-h"><h3>Tareas pendientes</h3><span class="badge">${d.tareas.length}</span></div><div class="card-b" style="display:grid;gap:8px;font-size:13px">${d.tareas.map((t) => `<div class="row" style="justify-content:space-between"><span>${esc(t.titulo)}</span><span class="pill ${t.vence && t.vence < hoyISO() ? "bad" : ""}">${fecha(t.vence)}</span></div>`).join("")}</div></section>` : ""}
         ${d.cotizaciones?.length ? `<section class="card"><div class="card-h"><h3>Cotizaciones</h3></div><div class="card-b" style="display:grid;gap:8px;font-size:13px">${d.cotizaciones.map((q) => `<a class="row" href="#/cot/${q.id}" style="justify-content:space-between"><span>${esc(q.numero || "s/n")} · ${fecha(q.fecha)}</span><span>${clp(q.neto)} neto <span class="pill ${COT_EST[q.estado] || ""}">${esc(q.estado)}</span></span></a>`).join("")}</div></section>` : ""}
@@ -1939,7 +1973,26 @@ async function viewCliente(id) {
           ${v.id ? `<div class="row faint" style="justify-content:space-between;font-size:12px;align-items:center"><span>${v.n_costos ? `Costos ${clp(v.costos)} · margen <b style="color:var(--fg)">${clp(v.monto - v.costos)}</b> (${v.monto ? Math.round(((v.monto - v.costos) / v.monto) * 100) : 0}%)` : "Sin costos ligados: el margen aparece al 100%"}</span><button class="btn ghost sm" data-costo="${v.id}">${ico("plus", 13)} Costo</button></div>` : ""}</div>`).join("")}</div>` : '<div class="card-b muted">Sin ventas registradas.</div>'}</section>` : ""}
         ${d.analisis.length ? `<section class="card"><div class="card-h"><h3>Análisis</h3></div><div class="card-b" style="display:grid;gap:12px">${d.analisis.map((a) => `<div style="display:grid;gap:6px"><div class="row" style="gap:6px">${unidadPill(a.unidad)}${a.pilar ? `<span class="pill gold">${esc(a.pilar)}</span>` : ""}${a.score != null ? `<span class="pill">calce ${a.score}</span>` : ""}<span class="faint" style="font-size:12px">${fecha(a.fecha)}</span></div>${a.resumen ? `<div style="font-size:13px">${esc(a.resumen)}</div>` : ""}</div>`).join("")}</div></section>` : ""}
       </div>
+      <div class="stack">
+        <section class="card lead-hist"><div class="card-h"><h3 class="lead-h3">${ico("chat", 16)} Historial de actividades e interacciones</h3></div>
+          <div class="card-b">${abiertas.length ? `<div class="act-form">
+            <div class="row"><div class="field" style="flex:1 1 260px"><label class="sr" for="bt-asunto">Asunto</label><input class="input" id="bt-asunto" placeholder="Asunto: ej. Llamada de seguimiento, correo enviado…"></div>
+              <div class="field" style="flex:0 1 190px"><label class="sr" for="bt-tipo">Tipo</label><select class="input" id="bt-tipo">${TIPOS_ACT.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div></div>
+            <textarea class="input" id="bt-nota" placeholder="Escribe los detalles de la interacción: qué pasó, con quién hablaste, qué pidió"></textarea>
+            <div class="row">${abiertas.length > 1 ? `<div class="field"><label for="bt-op">Oportunidad</label><select class="input" id="bt-op">${abiertas.map((o) => `<option value="${o.id}">${esc(uName(o.unidad))} · ${esc(etapaTxt(o.etapa))}</option>`).join("")}</select></div>` : `<input type="hidden" id="bt-op" value="${abiertas[0].id}">`}
+              <div class="field"><label for="bt-res">Resultado</label><select class="input" id="bt-res">${resultadosDe(abiertas[0]?.unidad).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
+              <div class="field"><label for="bt-acc">Próxima acción</label><input class="input" id="bt-acc" placeholder="Ej: enviar cotización, volver a llamar"></div>
+              <div class="field" style="flex:0 1 160px"><label for="bt-f">Fecha</label><input class="input" id="bt-f" type="date" value="${diaHabil(2)}"></div></div>
+            <div class="row" style="justify-content:space-between;align-items:center"><button type="button" class="btn sm" disabled title="Se activa al habilitar el almacenamiento de archivos">${ico("clip", 15)} Adjuntar archivo (opcional)</button>
+              <span class="row" style="gap:8px"><button type="button" class="btn sm ghost" id="bt-clear">Limpiar</button><button class="btn primary sm" id="bt-save">${ico("plus", 14)} Agregar actividad</button></span></div>
+            <div class="err" id="bt-err"></div>
+            <div class="faint act-hint">${ico("info", 13)} Cada actividad puede avanzar el embudo sola (nunca lo retrocede). Los adjuntos se activan al habilitar el almacenamiento.</div></div>`
+            : `<div class="muted act-form" style="font-size:13px">Para registrar actividades abre una oportunidad con «Nueva oportunidad».</div>`}
+            <div class="act-list">${d.actividades.length ? d.actividades.map(actItem).join("") : '<div class="muted">Sin actividades todavía.</div>'}</div>
+          </div></section>
+      </div>
     </div>`;
+    $$("[data-copy]").forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Copiado"); } catch { toast("No se pudo copiar", true); } });
     const again = () => viewCliente(id);
     $("#f-edit").onclick = () => modalFicha(e, d.contactos[0], again);
     $$("[data-editop]").forEach((b) => b.onclick = () => modalOportunidad(d.oportunidades.find((o) => o.id === b.dataset.editop), again));
@@ -1956,15 +2009,28 @@ async function viewCliente(id) {
       try { await rpc("app_mover_etapa", { p: { oportunidad_id: s.dataset.etapa, etapa: s.value, proxima_fecha: s.dataset.fecha || diaHabil(2) } }); toast("Etapa actualizada"); again(); }
       catch (err) { toast(err.message, true); }
     });
-    if ($("#bt-tipo")) {
-      const seg = $("#bt-tipo"); $$("button", seg).forEach((b) => b.onclick = () => { $$("button", seg).forEach((x) => x.classList.remove("on")); b.classList.add("on"); });
+    if ($("#ae-et")) {
+      const pintarEt = () => { const o = abiertas.find((x) => x.id === $("#ae-op").value) || abiertas[0]; $("#ae-et").innerHTML = [...new Set([...(o.etapas || []), o.etapa])].map((x) => `<option value="${esc(x)}" ${x === o.etapa ? "selected" : ""}>${esc(etapaTxt(x))}</option>`).join(""); };
+      pintarEt(); if ($("#ae-op").tagName === "SELECT") $("#ae-op").onchange = pintarEt;
+      $("#ae-save").onclick = async () => {
+        const o = abiertas.find((x) => x.id === $("#ae-op").value) || abiertas[0]; const et = $("#ae-et").value;
+        if (et === o.etapa) { $("#ae-err").textContent = "Elige un estado distinto al actual."; return; }
+        const b = $("#ae-save"); b.disabled = true; $("#ae-err").textContent = "";
+        try { await rpc("app_mover_etapa", { p: { oportunidad_id: o.id, etapa: et, proxima_fecha: o.proxima_fecha && o.proxima_fecha >= hoyISO() ? o.proxima_fecha : diaHabil(2) } }); toast(`Estado actualizado · ${etapaTxt(et)}`); again(); }
+        catch (err) { $("#ae-err").textContent = err.message; b.disabled = false; }
+      };
+    }
+    if ($("#bt-save")) {
+      if ($("#bt-op").tagName === "SELECT") $("#bt-op").onchange = () => { const o = abiertas.find((x) => x.id === $("#bt-op").value); $("#bt-res").innerHTML = resultadosDe(o?.unidad).map(([v, t]) => `<option value="${v}">${t}</option>`).join(""); };
+      $("#bt-clear").onclick = () => { ["#bt-asunto", "#bt-nota", "#bt-acc"].forEach((s) => ($(s).value = "")); $("#bt-tipo").value = "nota"; $("#bt-res").value = ""; $("#bt-f").value = diaHabil(2); $("#bt-err").textContent = ""; };
       $("#bt-save").onclick = async () => {
-        const tipo = $("#bt-tipo button.on").dataset.v, nota = $("#bt-nota").value.trim();
-        if (!nota && tipo === "nota") { $("#bt-err").textContent = "Escribe la nota."; return; }
+        const tipo = $("#bt-tipo").value, asunto = $("#bt-asunto").value.trim().replace(/\s+/g, " "), det = $("#bt-nota").value.trim();
+        const nota = asunto && det ? `${asunto}\n${det}` : asunto || det;
+        if (!nota && tipo === "nota") { $("#bt-err").textContent = "Escribe el asunto o el detalle."; return; }
         const b = $("#bt-save"); b.disabled = true; $("#bt-err").textContent = "";
         try {
           const r = await rpc("app_registrar_actividad", { p: { oportunidad_id: $("#bt-op").value, tipo, resultado: $("#bt-res").value || null, nota: nota || null, proxima_accion: $("#bt-acc").value.trim() || null, proxima_fecha: $("#bt-f").value || null } });
-          toast(r.etapa !== r.etapa_anterior ? `Guardado · avanzó a ${etapaTxt(r.etapa)}` : r.estado === "perdida" ? "Guardado · oportunidad perdida" : "Guardado en bitácora");
+          toast(r.etapa !== r.etapa_anterior ? `Guardado · avanzó a ${etapaTxt(r.etapa)}` : r.estado === "perdida" ? "Guardado · oportunidad perdida" : "Actividad agregada");
           again(); cargarAvisos();
         } catch (err) { $("#bt-err").textContent = err.message; b.disabled = false; }
       };
