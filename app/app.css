@@ -903,3 +903,8 @@ a.kpi:hover, a.ucard:hover, .ucard:hover { box-shadow: var(--shadow-hover); tran
 .vista-previa > svg { color: var(--lc, var(--brand)); flex: none; }
 .vista-previa > span { flex: 1; min-width: 200px; }
 @media (max-width: 760px) { .vista-previa { margin: 12px 12px 0; } }
+
+/* Directorio · botones de estado de un clic (2.21.0) */
+.dir-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 260px; }
+.dir-acts .btn { padding: 3px 9px; font-size: 12px; }
+@media (max-width: 720px) { .dir-acts { max-width: none; justify-content: flex-start; } }

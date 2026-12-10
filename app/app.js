@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.20.0";
+const VERSION = "2.21.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -882,6 +882,8 @@ function chartEvolucion(rows) {
 const DIR_U = [["blackgps", "BlackGPS"], ["carclass", "Carclass"], ["nom", "NOM"], ["carwash", "Carwash.hf"], ["holding", "Grupo"]];
 const DIR_TABS = [["resumen", "Resumen"], ["areas", "Áreas"], ["blackgps", "BlackGPS"], ["carclass", "Carclass"], ["nom", "NOM"], ["carwash", "Carwash.hf"], ["asesor", "Asesor WhatsApp"], ["alertas", "Alertas"], ["bitacora", "Bitácora"]];
 const DIR_EST = [["pendiente", "Pendiente"], ["en_curso", "En curso"], ["bloqueado", "Bloqueado"], ["hecho", "Hecho"], ["descartado", "Descartado"]];
+// Botones de un clic para cambiar el estado de un pendiente (reemplazan el desplegable, Felipe 10-dic).
+const DIR_BTN = [["hecho", "Hecho", "primary", "check"], ["en_curso", "En curso", "", ""], ["pendiente", "Pendiente", "ghost", ""], ["bloqueado", "Bloqueado", "ghost", ""], ["descartado", "Descartar", "ghost", ""]];
 const DIR_AG = { director: "Director", comercial: "Comercial", marketing: "Marketing", operaciones: "Operaciones", finanzas: "Finanzas", estrategia: "Estrategia", asesor_wa: "Asesor WA", felipe: "Tú" };
 const DIR_TIPO = { avance: "ok", retroceso: "bad", bloqueo: "bad", decision: "gold", prueba: "info", nota: "" };
 const dirU = (k) => (DIR_U.find((x) => x[0] === k) || [k, uName(k)])[1];
@@ -901,7 +903,8 @@ function dirPend(p) {
     <div class="muted" style="font-size:12.5px">${[dirU(p.unidad), DIR_AG[p.dueno] || esc(p.dueno), p.area ? esc(p.area.replace("_", " ")) : "", p.origen ? esc(p.origen) : ""].filter(Boolean).join(" · ")}</div>
     ${p.detalle ? `<div class="muted" style="font-size:13px;margin-top:4px">${esc(p.detalle)}</div>` : ""}</div>
     <div style="display:grid;gap:6px;justify-items:end"><span class="pill ${venc ? "bad" : p.fecha === hoy ? "warn" : ""}">${p.fecha ? fecha(p.fecha) + (venc ? " · vencido" : "") : "sin fecha"}</span>
-    <select class="input" data-dp="${esc(p.id)}" aria-label="Estado" style="height:34px;width:auto">${DIR_EST.map(([k, t]) => `<option value="${k}" ${k === p.estado ? "selected" : ""}>${t}</option>`).join("")}</select></div></div>`;
+    ${p.estado !== "pendiente" ? `<span class="pill ${p.estado === "bloqueado" ? "bad" : "info"}">${(DIR_EST.find((x) => x[0] === p.estado) || [0, p.estado])[1]}</span>` : ""}
+    <div class="dir-acts">${DIR_BTN.filter(([k]) => k !== p.estado).map(([k, t, c, ic]) => `<button class="btn sm ${c}" data-dp="${esc(p.id)}" data-est="${k}" title="${t}">${ic ? ico(ic, 13) + " " : ""}${t}</button>`).join("")}</div></div></div>`;
 }
 function dirAlerta(a) {
   return `<div class="task"><span class="pill ${a.prioridad === "alta" ? "bad" : a.prioridad === "media" ? "warn" : ""}">${esc(a.prioridad)}</span>
@@ -1007,8 +1010,14 @@ async function viewDirectorio(params) {
       ${dirCard("Bitácora del Directorio", rows.map(dirBit).join(""), "Sin registros")}
       ${D.hechos.length ? dirCard("Pendientes cerrados recientemente", D.hechos.map((h) => `<div class="task hecha"><span class="check">${ico("check", 13)}</span><div><div class="t">${esc(h.titulo)}</div><div class="faint" style="font-size:12px">${dirU(h.unidad)} · ${fecha(h.actualizado)}</div></div><span></span></div>`).join(""), "") : ""}`;
   }
-  $$("[data-dp]", $l).forEach((sel) => sel.onchange = async () => {
-    try { await rpc("app_dir_pendiente", { p_id: sel.dataset.dp, p_estado: sel.value }); toast("Estado guardado"); setTimeout(recargar, 300); } catch (e) { toast(e.message, true); }
+  $$("[data-dp]", $l).forEach((b) => b.onclick = async () => {
+    const row = b.closest(".task"), est = b.dataset.est;
+    $$("button", row).forEach((x) => x.disabled = true);
+    try {
+      await rpc("app_dir_pendiente", { p_id: b.dataset.dp, p_estado: est });
+      if (est === "hecho" || est === "descartado") { row.style.transition = "opacity .25s"; row.style.opacity = "0"; setTimeout(() => row.remove(), 260); toast(est === "hecho" ? "Marcado como hecho" : "Descartado"); }
+      else { toast("Estado guardado"); setTimeout(recargar, 300); }
+    } catch (e) { $$("button", row).forEach((x) => x.disabled = false); toast(e.message, true); }
   });
   $$("[data-da]", $l).forEach((b) => b.onclick = async () => {
     b.disabled = true; try { await rpc("app_dir_alerta", { p_id: b.dataset.da }); toast("Alerta resuelta"); recargar(); } catch (e) { b.disabled = false; toast(e.message, true); }
