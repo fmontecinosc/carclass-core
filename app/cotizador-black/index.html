@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>Cotizador BlackGPS · Core</title>
+<link rel="icon" href="/img/core-96.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Cotizador BlackGPS dentro de Carclass Core.
+   Mismo diseño del cotizador de Felipe (cotizador-black.netlify.app): panel claro a la izquierda,
+   dos hojas A4 (Mensualidad e Implementación) con banda dorada a la derecha.
+   Catálogo y condiciones: core.parametros (blackgps.catalogo, blackgps.cotizacion).
+   Guarda en crm.cotizaciones (unidad blackgps) con la sesión de Core. */
+:root{--ink:#141517;--gold:#c9a84c;--gold-dark:#96762c;--side-bg:#fff;--side-panel:#f6f5f1;--side-panel-hover:#efece4;--side-line:#e7e4db;--side-text:#1c1c1a;--side-dim:#8b8a82;--paper:#fff;--paper-ink:#17181a;--paper-line:#e4e2db;--ok:#0f7a4a;--bad:#a33}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--ink);color:var(--side-text);font-family:'Figtree',sans-serif;height:100%}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#d8d5cb;border-radius:6px}::-webkit-scrollbar-track{background:transparent}
+.hidden{display:none!important}
+.app{display:grid;grid-template-columns:min(440px,38%) 1fr;height:100vh}
+.sidebar{background:var(--side-bg);border-right:1px solid var(--side-line);overflow-y:auto;padding:0 0 30px}
+.sidebar-head{position:sticky;top:0;z-index:6;background:var(--side-bg);border-bottom:1px solid var(--side-line)}
+.brand-bar{display:flex;align-items:center;gap:10px;padding:14px 22px 12px}
+.brand-bar img{height:22px;display:block}
+.brand-bar .tag{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-dark)}
+.brand-bar .back{margin-left:auto;font-size:12px;color:var(--side-dim);text-decoration:none;border:1px solid var(--side-line);border-radius:6px;padding:5px 9px}
+.brand-bar .back:hover{color:var(--ink);border-color:var(--side-dim)}
+.summary-bar{display:flex;align-items:stretch;gap:8px;padding:0 22px 12px}
+.summary-card{flex:1;background:var(--side-panel);border:1px solid var(--side-line);border-radius:8px;padding:9px 12px;min-width:0}
+.summary-card .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--side-dim);margin-bottom:3px}
+.summary-card .v{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:15px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.summary-card .v small{font-weight:500;color:var(--side-dim);font-size:11px}
+.btn-reset{flex:0 0 auto;background:transparent;border:1px solid var(--side-line);border-radius:8px;color:var(--bad);font-size:11.5px;padding:0 12px;cursor:pointer}
+.btn-reset:hover{background:#fbf1f1;border-color:#e6c7c7}
+.estado-bar{display:flex;gap:8px;align-items:center;padding:0 22px 12px;font-size:12px;color:var(--side-dim);flex-wrap:wrap}
+.pill{display:inline-block;border-radius:20px;padding:2px 9px;font-size:11px;font-weight:600;background:var(--side-panel);border:1px solid var(--side-line);color:var(--side-dim)}
+.pill.enviada{background:#e8f4ee;border-color:#bfe0cd;color:var(--ok)}
+.pill.borrador{background:#fbf6e8;border-color:#ecdcae;color:var(--gold-dark)}
+.pill.aceptada{background:var(--ok);border-color:var(--ok);color:#fff}
+.pill.rechazada{background:#fbf1f1;border-color:#e6c7c7;color:var(--bad)}
+.sec{padding:18px 22px;border-bottom:1px solid var(--side-line)}
+.sec-title{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-dark);margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.sec-title::before{content:"";width:6px;height:6px;background:var(--gold);display:inline-block;border-radius:1px}
+.sec-title .r{margin-left:auto;font-family:'Figtree',sans-serif;font-weight:500;letter-spacing:0;text-transform:none;font-size:11.5px;color:var(--side-dim)}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:11.5px;color:var(--side-dim);margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em}
+.field input,.field select{width:100%;background:var(--side-panel);border:1px solid var(--side-line);border-radius:6px;color:var(--side-text);padding:9px 10px;font-size:14px;outline:none;transition:border-color .15s,background .15s}
+.field input:focus,.field select:focus{border-color:var(--gold);background:#fff}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.uf-src{font-size:11px;color:var(--side-dim);margin-top:-6px;margin-bottom:10px}
+.uf-src button{background:none;border:0;color:var(--gold-dark);text-decoration:underline;cursor:pointer;padding:0 2px;font-size:11px}
+/* oportunidad */
+.op-box{position:relative}
+.op-sel{display:flex;gap:10px;align-items:center;background:#fbf6e8;border:1px solid #ecdcae;border-radius:8px;padding:10px 12px;font-size:13px}
+.op-sel b{display:block;font-size:13.5px;color:var(--ink)}
+.op-sel small{color:var(--side-dim)}
+.op-sel button{margin-left:auto;background:none;border:0;color:var(--bad);cursor:pointer;font-size:18px;line-height:1}
+.op-list{position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--side-line);border-radius:8px;box-shadow:0 12px 30px rgba(0,0,0,.12);max-height:280px;overflow:auto;margin-top:4px}
+.op-list div{padding:9px 12px;border-bottom:1px solid #f1efe9;cursor:pointer;font-size:13px}
+.op-list div:hover{background:var(--side-panel)}
+.op-list small{color:var(--side-dim);display:block}
+.op-list .x{color:var(--side-dim);cursor:default}
+/* listas */
+.search-field{position:relative;margin-bottom:12px}
+.search-field input{width:100%;background:var(--side-panel);border:1px solid var(--side-line);border-radius:7px;color:var(--side-text);padding:8px 10px 8px 30px;font-size:13px;outline:none}
+.search-field input:focus{border-color:var(--gold);background:#fff}
+.search-field::before{content:"⌕";position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--side-dim);font-size:14px}
+.group-title{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--side-dim);margin:16px 0 4px;padding-top:8px;border-top:1px solid var(--side-line)}
+.group-title.first{margin-top:0;padding-top:0;border-top:none}
+.item-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--side-line)}
+.item-row.on .item-name{font-weight:600}
+.item-row .item-name{flex:1;font-size:13.2px;line-height:1.25;color:var(--side-text)}
+.item-price-row{display:flex;align-items:center;gap:5px;margin-top:3px}
+.price-input{width:62px;background:var(--side-panel);border:1px solid var(--side-line);border-radius:5px;font-size:12px;padding:3px 5px;outline:none}
+.price-input:focus{border-color:var(--gold);background:#fff}
+.price-unit{font-size:11px;color:var(--side-dim);white-space:nowrap}
+.btn-reset-price{background:transparent;border:none;color:var(--gold-dark);cursor:pointer;font-size:13px;padding:0 2px;line-height:1}
+.btn-flota{flex:0 0 auto;background:var(--side-panel);border:1px solid var(--side-line);color:var(--gold-dark);font-size:10.5px;font-weight:600;border-radius:5px;padding:0 7px;height:26px;cursor:pointer;white-space:nowrap}
+.btn-flota:hover{background:#f1e8d2;border-color:var(--gold)}
+.stepper{display:flex;align-items:center;border:1px solid var(--side-line);border-radius:6px;overflow:hidden;background:var(--side-panel);flex:0 0 auto}
+.stepper button{width:26px;height:28px;border:none;background:transparent;color:var(--gold-dark);font-size:15px;cursor:pointer;line-height:1}
+.stepper button:hover{background:var(--side-panel-hover)}
+.stepper input{width:34px;text-align:center;border:none;background:transparent;font-size:13px;padding:0;height:28px}
+.stepper input:focus{outline:none}
+.custom-add{display:grid;grid-template-columns:1fr 70px 56px 74px;gap:6px;align-items:end}
+.custom-add .field{margin-bottom:0}
+.custom-add select{height:38px;background:var(--side-panel);border:1px solid var(--side-line);border-radius:6px}
+.btn-add{background:var(--gold);border:none;color:#fff;border-radius:6px;font-weight:700;font-size:15px;height:36px;cursor:pointer;width:100%;margin-top:8px}
+.btn-add:hover{background:var(--gold-dark)}
+.btn-x{background:transparent;border:none;color:#b45;cursor:pointer;font-size:16px;padding:0 4px}
+textarea{width:100%;min-height:72px;background:var(--side-panel);border:1px solid var(--side-line);border-radius:6px;padding:9px 10px;font-size:13px;resize:vertical}
+textarea:focus{outline:none;border-color:var(--gold);background:#fff}
+.download-bar{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(255,255,255,0),var(--side-bg) 30%);padding:16px 22px 4px}
+.btn-download{width:100%;background:var(--ink);color:#fff;border:none;padding:13px;border-radius:8px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:16px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:0 8px 20px rgba(20,21,23,.18)}
+.btn-download:hover{background:#000}
+.cloud-row{display:flex;gap:8px;margin-top:8px}
+.btn-cloud{flex:1;background:#fff;border:1px solid var(--side-line);color:var(--side-text);font-size:12.5px;font-weight:600;padding:9px 10px;border-radius:7px;cursor:pointer}
+.btn-cloud:hover{border-color:var(--side-dim)}
+.btn-cloud.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn-cloud:disabled{opacity:.5;cursor:default}
+.hint{font-size:11.5px;color:var(--side-dim);margin-top:8px;text-align:center;min-height:16px}
+.hint.err{color:var(--bad)}.hint.ok{color:var(--ok)}
+/* overlay historial / login */
+.overlay{display:none;position:fixed;inset:0;background:rgba(10,10,12,.62);z-index:50;align-items:center;justify-content:center;padding:24px}
+.overlay.on{display:flex}
+.box{background:#fff;color:#15161a;border-radius:12px;max-width:900px;width:100%;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.4)}
+.box .hd{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid #e6e7ea}
+.box .hd b{font-size:14px}
+.box .hd input{flex:1;max-width:260px;margin-left:auto;background:var(--side-panel);border:1px solid var(--side-line);border-radius:6px;padding:7px 10px;font-size:13px}
+.box .hd button{background:transparent;border:0;font-size:22px;cursor:pointer;color:#8a8d95;line-height:1}
+.box .bd{overflow:auto;padding:4px 0 10px}
+.box table{width:100%;border-collapse:collapse;font-size:12.5px}
+.box th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:#8a8d95;font-weight:600;padding:10px 14px;position:sticky;top:0;background:#fff}
+.box td{padding:10px 14px;border-top:1px solid #f0f0f2;vertical-align:middle}
+.box tr:hover td{background:#fafafb}
+.box .open{background:#15161a;color:#fff;border:0;font-size:11px;padding:5px 11px;border-radius:5px;cursor:pointer}
+.box .empty{padding:34px 20px;text-align:center;color:#8a8d95;font-size:13px}
+.gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:60;padding:24px}
+.gate .card{background:#fff;border-radius:14px;padding:28px;max-width:380px;width:100%;text-align:center}
+.gate img{height:22px;margin-bottom:16px}
+.gate p{color:#555;font-size:14px;line-height:1.5}
+.gate a{display:inline-block;margin-top:10px;background:var(--ink);color:#fff;text-decoration:none;border-radius:8px;padding:11px 18px;font-weight:600}
+/* hojas */
+.preview-wrap{overflow-y:auto;background:#0a0b0c;padding:36px;display:flex;flex-direction:column;align-items:center;gap:28px}
+.page{width:210mm;min-height:297mm;background:var(--paper);color:var(--paper-ink);box-shadow:0 20px 60px rgba(0,0,0,.5);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.page-label{color:#8a8a86;font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.1em;text-transform:uppercase;align-self:flex-start;margin:-14px 0 -14px 4px}
+.gold-band{width:100%;height:34mm;flex:0 0 auto;background:linear-gradient(100deg,#c6a24a 0%,#d9b968 55%,#e3c67e 100%);display:flex;align-items:center;justify-content:center}
+.gold-band img{height:32px}
+.page-body{padding:12mm 16mm 8mm;flex:1;display:flex;flex-direction:column}
+.doc-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:20px}
+.doc-type .title{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:24px;color:var(--ink);letter-spacing:.01em;text-transform:uppercase}
+.doc-type.num{font-weight:700;font-size:12.5px;color:#333}
+.client-lines{margin-bottom:26px;font-size:13px;line-height:1.85}
+table.items{width:100%;border-collapse:separate;border-spacing:6px 0;margin:0 -6px 4px;table-layout:fixed}
+table.items thead th{text-align:left;font-size:11.5px;color:#eee;background:#3c3c3c;padding:8px 12px;font-weight:600;border-radius:5px}
+table.items thead th.num{text-align:center;width:82px}
+table.items tbody td{padding:9px 12px;border-bottom:1px solid var(--paper-line);font-size:13px}
+table.items tbody td.num{text-align:center}
+.empty-row td{color:#b3b1aa;font-style:italic;padding:16px 12px}
+.totals{margin-top:22px;align-self:flex-end;text-align:right;font-size:13px;line-height:2;min-width:260px}
+.totals .grand{margin-top:10px;display:flex;align-items:center;justify-content:flex-end;gap:14px}
+.totals .grand .box2{border:1.5px solid var(--ink);border-radius:4px;padding:8px 16px;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.02em}
+.totals .grand .val{font-size:20px;font-weight:800;color:var(--ink)}
+.conditions{margin-top:auto;padding-top:18px;font-size:10px;color:#8a8a86;white-space:pre-wrap;line-height:1.5}
+.footer-band{flex:0 0 auto;height:9mm;width:100%;background:linear-gradient(90deg,#8f7534 0%,#c6a24a 22%,#e3c67e 55%,#efdca4 78%,#f5ead0 100%)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#15161a;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;z-index:70;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+@media (max-width:980px){
+  .app{grid-template-columns:1fr;height:auto}
+  .sidebar{border-right:none;border-bottom:1px solid var(--side-line)}
+  .preview-wrap{padding:20px 10px}
+  .page{width:100%;min-height:auto}
+  .page-body{padding:8mm 6mm}
+}
+@page{size:A4;margin:0}
+@media print{
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  html,body{background:#fff;height:auto}
+  .sidebar,.page-label,.overlay,.gate,#toast{display:none!important}
+  .app{display:block;height:auto}
+  .preview-wrap{display:block;padding:0;background:#fff;gap:0}
+  .page{width:210mm;min-height:297mm;box-shadow:none;break-after:page;page-break-after:always;break-inside:avoid}
+  .page:last-child{break-after:auto;page-break-after:auto}
+  .page.vacia{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="gate hidden" id="gate"><div class="card">
+  <img src="/img/blackgps-negro.png" alt="BlackGPS">
+  <p id="gateMsg">Para cotizar necesitas tu sesión de Carclass Core en este navegador.</p>
+  <a href="/#/dashboard">Abrir Core e iniciar sesión</a>
+</div></div>
+
+<div class="app">
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <div class="brand-bar">
+        <img src="/img/blackgps-negro.png" alt="BlackGPS">
+        <span class="tag">Cotizador</span>
+        <a class="back" href="/#/cotizaciones" title="Volver a Core">← Core</a>
+      </div>
+      <div class="summary-bar">
+        <div class="summary-card"><div class="k">Mensualidad</div><div class="v" id="sum_mensual">0 UF</div></div>
+        <div class="summary-card"><div class="k">Implementación</div><div class="v" id="sum_impl">0 UF</div></div>
+        <button class="btn-reset" type="button" id="btnNueva" title="Empieza una cotización nueva en blanco">Nueva</button>
+      </div>
+      <div class="estado-bar" id="estadoBar"><span class="pill borrador">Sin guardar</span></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Oportunidad en Core <span class="r">opcional</span></div>
+      <div class="op-box" id="opBox">
+        <div class="field" id="opSearchField" style="margin-bottom:0"><input id="op_q" type="text" placeholder="Buscar empresa, RUT o contacto…" autocomplete="off"></div>
+        <div class="op-sel hidden" id="opSel"></div>
+        <div class="op-list hidden" id="opList"></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Datos de la cotización</div>
+      <div class="row2">
+        <div class="field"><label for="f_num">N° cotización</label><input id="f_num" type="text"></div>
+        <div class="field"><label for="f_fecha">Fecha emisión</label><input id="f_fecha" type="date"></div>
+      </div>
+      <div class="field"><label for="f_vendedor">Ejecutivo comercial</label><input id="f_vendedor" type="text"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Datos del cliente</div>
+      <div class="field"><label for="f_nombre">Nombre de contacto</label><input id="f_nombre" type="text" placeholder="Nombre y apellido"></div>
+      <div class="field"><label for="f_empresa">Empresa</label><input id="f_empresa" type="text" placeholder="Razón social"></div>
+      <div class="row2">
+        <div class="field"><label for="f_rut">RUT</label><input id="f_rut" type="text" placeholder="XX.XXX.XXX-X"></div>
+        <div class="field"><label for="f_flota">N° de vehículos</label><input id="f_flota" type="number" min="0" value="1"></div>
+      </div>
+      <div class="field"><label for="f_contacto">Contacto (correo / teléfono)</label><input id="f_contacto" type="text" placeholder="correo@empresa.cl · +56 9 ..."></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Valor UF del día</div>
+      <div class="row2">
+        <div class="field"><label for="f_uf">UF (CLP)</label><input id="f_uf" type="number" step="0.01"></div>
+        <div class="field"><label for="f_iva">IVA (%)</label><input id="f_iva" type="number" step="0.1"></div>
+      </div>
+      <div class="uf-src" id="ufSrc">Cargando UF del día…</div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Mensualidad — Licencias y módulos</div>
+      <div class="search-field"><input type="text" id="search_mensual" placeholder="Buscar módulo..."></div>
+      <div id="list_mensual"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Implementación — Equipos e instalación</div>
+      <div class="search-field"><input type="text" id="search_impl" placeholder="Buscar equipo..."></div>
+      <div id="list_impl"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Ítem personalizado</div>
+      <div class="custom-add">
+        <div class="field"><label for="c_name">Descripción</label><input id="c_name" type="text" placeholder="Nombre del ítem"></div>
+        <div class="field"><label for="c_uf">UF</label><input id="c_uf" type="number" step="0.01" placeholder="0,0"></div>
+        <div class="field"><label for="c_qty">Cant.</label><input id="c_qty" type="number" min="1" value="1"></div>
+        <select id="c_tipo" aria-label="Tipo"><option value="mensual">Mens.</option><option value="impl">Impl.</option></select>
+      </div>
+      <button class="btn-add" type="button" id="btnAddCustom">+ Agregar ítem</button>
+      <div id="custom_list"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Condiciones comerciales</div>
+      <textarea id="f_cond"></textarea>
+    </div>
+
+    <div class="download-bar">
+      <button class="btn-download" type="button" id="btnPdf">Descargar cotización en PDF</button>
+      <div class="cloud-row">
+        <button class="btn-cloud" type="button" id="btnGuardar">Guardar en Core</button>
+        <button class="btn-cloud" type="button" id="btnEnviada" title="Guarda y la marca como enviada: la oportunidad queda con seguimiento">Marcar enviada</button>
+        <button class="btn-cloud" type="button" id="btnHist">Historial</button>
+      </div>
+      <div class="hint" id="hint">En el diálogo de impresión elige «Guardar como PDF».</div>
+    </div>
+  </div>
+
+  <div class="preview-wrap">
+    <div class="page-label">Hoja 1 — Mensualidad</div>
+    <div class="page" id="page_mensual"></div>
+    <div class="page-label">Hoja 2 — Implementación</div>
+    <div class="page" id="page_impl"></div>
+  </div>
+</div>
+
+<div class="overlay" id="hist">
+  <div class="box">
+    <div class="hd"><b>Cotizaciones BlackGPS en Core</b><input id="hist_q" placeholder="Buscar cliente o número"><button type="button" id="histClose" aria-label="Cerrar">&times;</button></div>
+    <div class="bd" id="histBody"></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+{
+/* ---------- Core: sesión y RPC ---------- */
+const CORE = 'https://tvjpwwwnpchecolcsnxp.supabase.co', CORE_KEY = 'sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr', CORE_LS = 'sb-tvjpwwwnpchecolcsnxp-auth-token';
+async function coreSession() {
+  let store = null, raw = null;
+  for (const s of [localStorage, sessionStorage]) { try { const v = s.getItem(CORE_LS); if (v) { store = s; raw = v; break; } } catch {} }
+  if (!raw) return null;
+  let ses; try { ses = JSON.parse(raw); } catch { return null; }
+  if (ses && ses.currentSession) ses = ses.currentSession;
+  if (!ses || !ses.access_token) return null;
+  if ((ses.expires_at || 0) > Date.now() / 1000 + 60) return ses;
+  try {
+    const r = await fetch(CORE + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CORE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: ses.refresh_token }) });
+    if (!r.ok) return null;
+    const n = await r.json();
+    n.expires_at = n.expires_at || Math.floor(Date.now() / 1000) + (+n.expires_in || 3600);
+    store.setItem(CORE_LS, JSON.stringify(n));
+    return n;
+  } catch { return null; }
+}
+async function rpc(fn, args = {}) {
+  const s = await coreSession();
+  if (!s) { gate(); throw new Error('Sin sesión de Core'); }
+  const r = await fetch(CORE + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CORE_KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch {}
+  if (!r.ok) throw new Error((j && (j.message || j.hint)) || ('Error ' + r.status));
+  return j;
+}
+function gate(msg) { if (msg) $('#gateMsg').textContent = msg; $('#gate').classList.remove('hidden'); }
+
+/* ---------- Utilidades ---------- */
+const $ = (s) => document.querySelector(s);
+const E = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const hoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago' }).format(new Date());
+const fmtCLP = (n) => '$' + Math.round(n || 0).toLocaleString('es-CL');
+const fmtUF = (n) => (n || 0).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 3 }) + ' UF';
+const fmtFecha = (d) => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CL') : '';
+let toastT; function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
+function hint(t, cls = '') { const h = $('#hint'); h.textContent = t; h.className = 'hint ' + cls; }
+
+/* ---------- Estado ---------- */
+const CAMPOS = ['f_num', 'f_fecha', 'f_vendedor', 'f_nombre', 'f_empresa', 'f_rut', 'f_flota', 'f_contacto', 'f_uf', 'f_iva', 'f_cond'];
+let CATALOG = { mensual: [], impl: [] }, CONF = {};
+let qtyState = {}, priceState = {}, customItems = [], customSeq = 1;
+let cot = { id: null, estado: null, oportunidad: null };
+let dirty = false;
+const LOGO_BLANCO = '/img/blackgps-blanco.png';
+
+const getPrice = (item) => { const v = priceState[item.id]; return (v === undefined || v === null || isNaN(v)) ? item.uf : v; };
+function genNumero() { const d = new Date(); return '' + (d.getFullYear() % 100) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + Math.floor(Math.random() * 90 + 10); }
+
+/* ---------- Listas del catálogo ---------- */
+function renderList(cat) {
+  const box = $('#list_' + cat); let html = '', last = null, first = true;
+  CATALOG[cat].forEach((it) => {
+    if (it.group !== last) { html += `<div class="group-title${first ? ' first' : ''}" data-group="${E(it.group)}">${E(it.group)}</div>`; last = it.group; first = false; }
+    const q = qtyState[it.id] || 0, p = getPrice(it), cambiado = priceState[it.id] !== undefined && priceState[it.id] !== it.uf;
+    html += `<div class="item-row${q ? ' on' : ''}" data-name="${E(norm(it.name))}" data-group="${E(it.group)}">
+      <div class="item-name">${E(it.name)}
+        <div class="item-price-row">
+          <input type="number" class="price-input" step="0.01" min="0" value="${p}" data-price="${E(it.id)}" title="Valor UF editable">
+          <span class="price-unit">UF${cat === 'mensual' ? '/mes' : ''}</span>
+          <button type="button" class="btn-reset-price" data-resetprice="${E(it.id)}" title="Restaurar valor base (${it.uf} UF)" style="visibility:${cambiado ? 'visible' : 'hidden'}">↺</button>
+        </div>
+      </div>
+      <button type="button" class="btn-flota" data-flota="${E(it.id)}" title="Usar N° de vehículos como cantidad">= flota</button>
+      <div class="stepper"><button type="button" data-step="${E(it.id)}" data-d="-1" aria-label="Menos">–</button><input type="number" min="0" value="${q}" data-qty="${E(it.id)}" aria-label="Cantidad"><button type="button" data-step="${E(it.id)}" data-d="1" aria-label="Más">+</button></div>
+    </div>`;
+  });
+  box.innerHTML = html;
+  filterList(cat);
+}
+function filterList(cat) {
+  const q = norm($('#search_' + cat).value.trim()), box = $('#list_' + cat), g = {};
+  box.querySelectorAll('.item-row').forEach((r) => { const ok = !q || r.dataset.name.includes(q); r.style.display = ok ? 'flex' : 'none'; g[r.dataset.group] = g[r.dataset.group] || ok; });
+  box.querySelectorAll('.group-title').forEach((t) => t.style.display = g[t.dataset.group] ? 'block' : 'none');
+}
+const itemById = (id) => CATALOG.mensual.find((x) => x.id === id) || CATALOG.impl.find((x) => x.id === id);
+function setQty(id, v) {
+  qtyState[id] = Math.max(0, parseInt(v) || 0);
+  document.querySelectorAll(`[data-qty="${id}"]`).forEach((el) => { el.value = qtyState[id]; el.closest('.item-row').classList.toggle('on', qtyState[id] > 0); });
+  touch();
+}
+function setPrice(id, v) {
+  const it = itemById(id), n = parseFloat(v);
+  if (!it || isNaN(n) || n < 0) { renderAll(); return; }
+  if (n === it.uf) delete priceState[id]; else priceState[id] = n;
+  const b = document.querySelector(`[data-resetprice="${id}"]`); if (b) b.style.visibility = priceState[id] !== undefined ? 'visible' : 'hidden';
+  touch();
+}
+
+/* ---------- Ítems personalizados ---------- */
+function renderCustomList() {
+  $('#custom_list').innerHTML = customItems.map((c) => `<div class="item-row on"><div class="item-name">${E(c.name)}
+      <div class="item-price-row"><input type="number" class="price-input" step="0.01" min="0" value="${c.uf}" data-cprice="${E(c.id)}"><span class="price-unit">UF · ${c.tipo === 'mensual' ? 'mensualidad' : 'implementación'} · x${c.qty}</span></div></div>
+      <button type="button" class="btn-x" data-cdel="${E(c.id)}" aria-label="Quitar">✕</button></div>`).join('');
+}
+
+/* ---------- Totales y hojas ---------- */
+function buildLines(cat) {
+  const lines = [];
+  CATALOG[cat].forEach((it) => { const q = qtyState[it.id] || 0; if (q > 0) { const uf = getPrice(it); lines.push({ id: it.id, name: it.name, qty: q, uf, total: q * uf }); } });
+  customItems.filter((c) => c.tipo === cat).forEach((c) => lines.push({ id: c.id, name: c.name, qty: c.qty, uf: c.uf, total: c.qty * c.uf }));
+  return lines;
+}
+function totales(cat) {
+  const uf = parseFloat($('#f_uf').value) || 0, iva = parseFloat($('#f_iva').value) || 0, lines = buildLines(cat);
+  const totalUF = lines.reduce((s, l) => s + l.total, 0), neto = totalUF * uf, ivaCLP = neto * iva / 100;
+  return { lines, totalUF, neto, ivaCLP, total: neto + ivaCLP };
+}
+function doc(cat, titulo) {
+  const v = (id) => $('#' + id).value;
+  const t = totales(cat), iva = parseFloat(v('f_iva')) || 0, uf = parseFloat(v('f_uf')) || 0;
+  const rows = t.lines.length ? t.lines.map((l) => `<tr><td>${E(l.name)}</td><td class="num">${l.qty}</td><td class="num">${fmtUF(l.uf)}</td><td class="num">${fmtUF(l.total)}</td></tr>`).join('')
+    : `<tr class="empty-row"><td colspan="4">Sin ítems seleccionados. Agrega productos desde el panel izquierdo.</td></tr>`;
+  return `<div class="gold-band"><img src="${LOGO_BLANCO}" alt="BlackGPS"></div>
+    <div class="page-body">
+      <div class="doc-header"><div class="doc-type"><div class="title">Cotización ${titulo}</div></div><div class="doc-type num">N° ${E(v('f_num') || '—')}</div></div>
+      <div class="client-lines">
+        <div><b>Nombre:</b> ${E(v('f_nombre') || '—')}</div><div><b>Empresa:</b> ${E(v('f_empresa') || '—')}</div>
+        <div><b>RUT:</b> ${E(v('f_rut') || '—')}</div><div><b>Fecha:</b> ${E(fmtFecha(v('f_fecha')))}</div>
+      </div>
+      <table class="items"><thead><tr><th>Equipamiento</th><th class="num">Cantidad</th><th class="num">Valor</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="totals">
+        <div>Total UF: <b>${fmtUF(t.totalUF)}</b></div><div>Total Neto CLP: <b>${fmtCLP(t.neto)}</b></div><div>IVA ${iva}%: <b>${fmtCLP(t.ivaCLP)}</b></div>
+        <div class="grand"><div class="box2">Total CLP</div><div class="val">${fmtCLP(t.total)}</div></div>
+      </div>
+      <div class="conditions"><strong style="color:#444">Condiciones comerciales</strong><br>${E(v('f_cond')).replace(/\n/g, '<br>')}<br>Ejecutivo: ${E(v('f_vendedor'))} · N° vehículos: ${E(v('f_flota') || '—')} · Contacto: ${E(v('f_contacto') || '—')} · Valor UF referencial del día: ${fmtCLP(uf)}</div>
+    </div><div class="footer-band"></div>`;
+}
+function renderPreview() {
+  const m = totales('mensual'), i = totales('impl');
+  $('#page_mensual').innerHTML = doc('mensual', 'Mensualidad'); $('#page_impl').innerHTML = doc('impl', 'Implementación');
+  // Al imprimir se omite la hoja que no tiene ítems (si la otra sí tiene)
+  $('#page_mensual').classList.toggle('vacia', !m.lines.length && i.lines.length > 0);
+  $('#page_impl').classList.toggle('vacia', !i.lines.length && m.lines.length > 0);
+  $('#sum_mensual').innerHTML = `${fmtUF(m.totalUF)} <small>· ${fmtCLP(m.total)}</small>`;
+  $('#sum_impl').innerHTML = `${fmtUF(i.totalUF)} <small>· ${fmtCLP(i.total)}</small>`;
+}
+function renderEstado() {
+  const est = cot.estado, lbl = est ? est.charAt(0).toUpperCase() + est.slice(1) : 'Sin guardar';
+  $('#estadoBar').innerHTML = `<span class="pill ${E(est || 'borrador')}">${E(lbl)}${dirty && cot.id ? ' · cambios sin guardar' : ''}</span>${cot.id ? `<span>Guardada en Core</span>` : ''}${cot.oportunidad ? `<a href="/#/cliente/${E(cot.oportunidad.empresa_id)}" style="color:var(--gold-dark)">Ver ficha →</a>` : ''}`;
+  $('#btnEnviada').textContent = est === 'enviada' ? 'Enviada ✓' : 'Marcar enviada';
+  $('#btnEnviada').classList.toggle('ok', est === 'enviada');
+}
+function touch() { dirty = true; renderPreview(); renderEstado(); }
+function renderAll() { renderList('mensual'); renderList('impl'); renderCustomList(); renderPreview(); renderEstado(); }
+
+/* ---------- Oportunidad ---------- */
+let opT = null;
+async function buscarOp(q) {
+  const box = $('#opList');
+  try {
+    const rows = await rpc('app_bgps_oportunidades', { p_q: q || null });
+    box.innerHTML = rows.length ? rows.map((o, k) => `<div data-op="${k}"><b>${E(o.empresa)}</b><small>${E([o.contacto, String(o.etapa || '').replace(/_/g, ' '), o.estado !== 'abierta' ? o.estado : '', o.flota ? o.flota + ' vehículos' : ''].filter(Boolean).join(' · '))}</small></div>`).join('')
+      : `<div class="x">Sin oportunidades BlackGPS con ese nombre.</div>`;
+    box._rows = rows; box.classList.remove('hidden');
+  } catch (e) { box.innerHTML = `<div class="x">${E(e.message)}</div>`; box.classList.remove('hidden'); }
+}
+function elegirOp(o, rellenar = true) {
+  cot.oportunidad = o;
+  $('#opList').classList.add('hidden'); $('#opSearchField').classList.add('hidden');
+  $('#opSel').classList.remove('hidden');
+  $('#opSel').innerHTML = `<div><b>${E(o.empresa)}</b><small>${E([o.titulo, String(o.etapa || '').replace(/_/g, ' ')].filter(Boolean).join(' · '))}</small></div><button type="button" id="opQuitar" title="Desligar">×</button>`;
+  if (rellenar) {
+    const set = (id, v) => { if (v && !$('#' + id).value.trim()) $('#' + id).value = v; };
+    set('f_empresa', o.empresa); set('f_nombre', o.contacto); set('f_rut', o.rut);
+    if (o.flota && (!$('#f_flota').value || $('#f_flota').value === '1')) $('#f_flota').value = o.flota;
+    set('f_contacto', [o.email, o.telefono].filter(Boolean).join(' · '));
+    touch();
+  }
+  renderEstado();
+}
+function quitarOp() { cot.oportunidad = null; $('#opSel').classList.add('hidden'); $('#opSearchField').classList.remove('hidden'); $('#op_q').value = ''; dirty = true; renderEstado(); }
+
+/* ---------- UF del día ---------- */
+async function cargarUF(forzar) {
+  const src = $('#ufSrc');
+  try {
+    const r = await fetch('https://mindicador.cl/api/uf', { cache: 'no-store' });
+    const j = await r.json(); const s = (j.serie || [])[0];
+    if (!s || !s.valor) throw 0;
+    if (forzar || !cot.id) { $('#f_uf').value = s.valor; touch(); dirty = !!cot.id && forzar; }
+    try { localStorage.setItem('bgps.cot.uf', JSON.stringify({ v: s.valor, f: s.fecha })); } catch {}
+    src.innerHTML = `UF del ${E(fmtFecha(String(s.fecha).slice(0, 10)))}: ${fmtCLP(s.valor)} (Banco Central vía mindicador.cl). ${cot.id ? '<button type="button" id="ufHoy">Usar UF de hoy</button>' : ''}`;
+  } catch {
+    let last = null; try { last = JSON.parse(localStorage.getItem('bgps.cot.uf')); } catch {}
+    if (last && !cot.id && !$('#f_uf').value) { $('#f_uf').value = last.v; touch(); }
+    src.innerHTML = `No pude traer la UF de hoy. ${last ? 'Uso la última conocida; ' : ''}revisa el valor en sii.cl antes de emitir.`;
+  }
+}
+
+/* ---------- Guardar / abrir ---------- */
+function payload(estado) {
+  const form = {}; CAMPOS.forEach((id) => form[id] = $('#' + id).value);
+  const m = totales('mensual'), i = totales('impl');
+  const pack = (t) => ({ uf: +t.totalUF.toFixed(4), neto: Math.round(t.neto), total: Math.round(t.total), lineas: t.lines.map(({ name, qty, uf }) => ({ name, qty, uf })) });
+  return {
+    id: cot.id, numero: form.f_num.trim(), fecha: form.f_fecha || hoy(), estado,
+    oportunidad_id: cot.oportunidad?.id || null, empresa_id: cot.oportunidad?.empresa_id || null,
+    items: { v: 'bgps1', form, qty: Object.fromEntries(Object.entries(qtyState).filter(([, q]) => q > 0)), price: priceState, custom: customItems,
+      uf: parseFloat(form.f_uf) || 0, iva_pct: parseFloat(form.f_iva) || 0, mensual: pack(m), impl: pack(i) },
+  };
+}
+async function guardar(estado) {
+  const p = payload(estado);
+  if (!p.numero) { hint('Falta el número de cotización.', 'err'); return; }
+  if (!p.items.mensual.total && !p.items.impl.total) { hint('Agrega al menos un ítem antes de guardar.', 'err'); return; }
+  if (!p.items.uf) { hint('Falta el valor de la UF.', 'err'); return; }
+  $('#btnGuardar').disabled = $('#btnEnviada').disabled = true; hint('Guardando en Core…');
+  try {
+    const r = await rpc('app_bgps_cotizacion_guardar', { p });
+    cot.id = r.id; cot.estado = r.estado; dirty = false;
+    history.replaceState(null, '', '?id=' + r.id);
+    hint(`Guardada en Core ✓  N° ${r.numero}${r.oportunidad_id ? ' · ligada a la oportunidad' : r.empresa_id ? ' · ligada a la ficha del cliente' : ''}`, 'ok');
+    toast(estado === 'enviada' ? 'Marcada como enviada · seguimiento en 2 días' : 'Cotización guardada');
+  } catch (e) { hint('No se pudo guardar: ' + e.message, 'err'); }
+  $('#btnGuardar').disabled = $('#btnEnviada').disabled = false; renderEstado();
+}
+function nueva() {
+  qtyState = {}; priceState = {}; customItems = []; customSeq = 1; cot = { id: null, estado: null, oportunidad: null }; dirty = false;
+  ['f_nombre', 'f_empresa', 'f_rut', 'f_contacto'].forEach((id) => $('#' + id).value = '');
+  $('#f_flota').value = 1; $('#f_num').value = genNumero(); $('#f_fecha').value = hoy();
+  $('#f_vendedor').value = CONF.vendedor || 'Felipe Montecinos'; $('#f_iva').value = CONF.iva_pct ?? 19; $('#f_cond').value = CONF.condiciones || '';
+  quitarOp(); dirty = false; history.replaceState(null, '', location.pathname); hint('En el diálogo de impresión elige «Guardar como PDF».');
+  renderAll(); cargarUF();
+}
+/* Convierte cualquier formato guardado (cotizador nuevo, cotizador anterior o registro manual) al estado del cotizador */
+function cargarDesde(q) {
+  const it = q.items || {};
+  qtyState = {}; priceState = {}; customItems = []; customSeq = 1;
+  if (it.form) {
+    CAMPOS.forEach((k) => { if (it.form[k] !== undefined && it.form[k] !== null) $('#' + k).value = it.form[k]; });
+    qtyState = { ...(it.qty || {}) }; priceState = { ...(it.price || {}) }; customItems = (it.custom || []).map((c) => ({ ...c }));
+    // Ítems del catálogo que ya no existen pasan a personalizados
+    Object.keys(qtyState).forEach((id) => { if (!itemById(id)) delete qtyState[id]; });
+  } else if (Array.isArray(it.items)) {
+    $('#f_num').value = q.numero || ''; $('#f_fecha').value = q.fecha || hoy(); $('#f_empresa').value = q.cliente || '';
+    if (it.uf) $('#f_uf').value = it.uf; if (it.iva_pct) $('#f_iva').value = it.iva_pct;
+    it.items.forEach((l) => {
+      const tipo = /^impl/.test(l.tipo) ? 'impl' : 'mensual';
+      const cat = CATALOG[tipo].find((c) => norm(c.name).replace(/[^a-z0-9]/g, '').startsWith(norm(l.desc).replace(/[^a-z0-9]/g, '').slice(0, 18)));
+      if (cat) { qtyState[cat.id] = (qtyState[cat.id] || 0) + (+l.cant || 1); if (+l.uf !== cat.uf) priceState[cat.id] = +l.uf; }
+      else customItems.push({ id: 'custom_' + (customSeq++), name: l.desc, uf: +l.uf, qty: +l.cant || 1, tipo });
+    });
+  }
+  customSeq = customItems.length + 1;
+  cot = { id: q.id, estado: q.estado, oportunidad: null }; dirty = false;
+  renderAll();
+}
+async function abrir(id) {
+  try {
+    const [q] = await rpc('app_bgps_cotizaciones', { p_id: id });
+    if (!q) { hint('No encontré esa cotización.', 'err'); return; }
+    cargarDesde(q);
+    if (q.oportunidad_id) {
+      const ops = await rpc('app_bgps_oportunidades', { p_q: q.cliente || null }).catch(() => []);
+      const o = ops.find((x) => x.id === q.oportunidad_id); if (o) elegirOp(o, false);
+    }
+    history.replaceState(null, '', '?id=' + q.id);
+    hint(`Cotización N° ${q.numero} abierta.`); cargarUF();
+  } catch (e) { hint('No se pudo abrir: ' + e.message, 'err'); }
+}
+let HIST = [];
+async function abrirHistorial() {
+  $('#hist').classList.add('on'); $('#histBody').innerHTML = '<div class="empty">Cargando…</div>';
+  try { HIST = await rpc('app_bgps_cotizaciones'); pintarHist(); } catch (e) { $('#histBody').innerHTML = `<div class="empty">${E(e.message)}</div>`; }
+}
+function pintarHist() {
+  const q = norm($('#hist_q').value), rows = HIST.filter((c) => !q || norm(c.cliente + ' ' + c.numero).includes(q));
+  $('#histBody').innerHTML = rows.length ? `<table><thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Estado</th><th>Mensual</th><th>Implementación</th><th></th></tr></thead><tbody>${rows.map((c) => `<tr>
+      <td><b>${E(c.numero || '—')}</b></td><td>${E(fmtFecha(c.fecha))}</td><td>${E(c.cliente || '—')}</td><td><span class="pill ${E(c.estado)}">${E(c.estado)}</span></td>
+      <td>${c.mensual_total != null ? fmtCLP(c.mensual_total) : '—'}</td><td>${c.impl_total != null ? fmtCLP(c.impl_total) : '—'}</td>
+      <td><button class="open" type="button" data-open="${E(c.id)}">Abrir</button></td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">Todavía no hay cotizaciones BlackGPS en Core.</div>';
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button,[data-op]'); if (!t) { if (!e.target.closest('#opBox')) $('#opList').classList.add('hidden'); return; }
+  if (t.dataset.step) { const id = t.dataset.step; setQty(id, (qtyState[id] || 0) + (+t.dataset.d)); }
+  else if (t.dataset.flota) setQty(t.dataset.flota, parseInt($('#f_flota').value) || 0);
+  else if (t.dataset.resetprice) { delete priceState[t.dataset.resetprice]; const it = itemById(t.dataset.resetprice); const inp = document.querySelector(`[data-price="${it.id}"]`); if (inp) inp.value = it.uf; t.style.visibility = 'hidden'; touch(); }
+  else if (t.dataset.cdel) { customItems = customItems.filter((c) => c.id !== t.dataset.cdel); renderCustomList(); touch(); }
+  else if (t.dataset.op !== undefined) elegirOp($('#opList')._rows[+t.dataset.op]);
+  else if (t.dataset.open) { $('#hist').classList.remove('on'); abrir(t.dataset.open); }
+  else if (t.id === 'opQuitar') quitarOp();
+  else if (t.id === 'ufHoy') cargarUF(true);
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.qty) setQty(t.dataset.qty, t.value);
+  else if (t.dataset.price) setPrice(t.dataset.price, t.value);
+  else if (t.dataset.cprice) { const c = customItems.find((x) => x.id === t.dataset.cprice), v = parseFloat(t.value); if (c && !isNaN(v) && v >= 0) { c.uf = v; touch(); } else renderCustomList(); }
+});
+CAMPOS.forEach((id) => $('#' + id).addEventListener('input', touch));
+['mensual', 'impl'].forEach((c) => $('#search_' + c).addEventListener('input', () => filterList(c)));
+$('#op_q').addEventListener('input', (e) => { clearTimeout(opT); opT = setTimeout(() => buscarOp(e.target.value.trim()), 250); });
+$('#op_q').addEventListener('focus', (e) => buscarOp(e.target.value.trim()));
+$('#btnAddCustom').onclick = () => {
+  const name = $('#c_name').value.trim(), uf = parseFloat($('#c_uf').value), qty = parseInt($('#c_qty').value) || 1, tipo = $('#c_tipo').value;
+  if (!name || isNaN(uf)) { toast('Escribe la descripción y el valor en UF'); return; }
+  customItems.push({ id: 'custom_' + (customSeq++), name, uf, qty, tipo }); $('#c_name').value = ''; $('#c_uf').value = ''; $('#c_qty').value = 1;
+  renderCustomList(); touch();
+};
+$('#btnPdf').onclick = () => {
+  const prev = document.title, emp = $('#f_empresa').value.trim();
+  document.title = ['Cotizacion BlackGPS', $('#f_num').value.trim(), emp].filter(Boolean).join(' ');
+  window.print(); setTimeout(() => document.title = prev, 500);
+};
+$('#btnGuardar').onclick = () => guardar(cot.estado && cot.estado !== 'borrador' ? cot.estado : 'borrador');
+$('#btnEnviada').onclick = () => guardar('enviada');
+$('#btnHist').onclick = abrirHistorial;
+$('#histClose').onclick = () => $('#hist').classList.remove('on');
+$('#hist').onclick = (e) => { if (e.target.id === 'hist') $('#hist').classList.remove('on'); };
+$('#hist_q').addEventListener('input', pintarHist);
+$('#btnNueva').onclick = () => { if (dirty && !confirmarSalida()) return; nueva(); };
+function confirmarSalida() { return window.confirm('Hay cambios sin guardar en esta cotización. ¿Empezar una nueva igual?'); }
+window.addEventListener('beforeunload', (e) => { if (dirty && (cot.id || buildLines('mensual').length || buildLines('impl').length)) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- Inicio ---------- */
+(async function boot() {
+  const s = await coreSession();
+  if (!s) { gate(); return; }
+  try {
+    const par = await rpc('app_parametros');
+    CATALOG = par['blackgps.catalogo'] || CATALOG; CONF = par['blackgps.cotizacion'] || {};
+  } catch (e) { hint('No pude leer el catálogo de Core: ' + e.message, 'err'); }
+  const qs = new URLSearchParams(location.search);
+  nueva();
+  if (qs.get('id')) { await abrir(qs.get('id')); return; }
+  // Desde Llamar o una ficha: ?op=<oportunidad> o ?empresa=&contacto=&rut=&flota=&tel=&email=
+  const pre = { f_empresa: qs.get('empresa'), f_nombre: qs.get('contacto'), f_rut: qs.get('rut'), f_flota: qs.get('flota'), f_contacto: [qs.get('email'), qs.get('tel')].filter(Boolean).join(' · ') };
+  Object.entries(pre).forEach(([k, v]) => { if (v) $('#' + k).value = v; });
+  if (qs.get('op') || qs.get('empresa')) {
+    const ops = await rpc('app_bgps_oportunidades', { p_q: qs.get('empresa') || null }).catch(() => []);
+    const o = ops.find((x) => x.id === qs.get('op')) || (!qs.get('op') && ops.find((x) => norm(x.empresa) === norm(qs.get('empresa'))));
+    if (o) elegirOp(o, true);
+  }
+  dirty = false; renderPreview(); renderEstado();
+})();
+}
+</script>
+</body>
+</html>

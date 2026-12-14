@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>BlackGPS · Llamar</title>
+<title>BlackGPS · CallHub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -23,10 +23,10 @@ h1,h2,h3,.cond{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-wei
 .topin{max-width:1180px;margin:auto;display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap}
 .logo{height:18px;width:auto;display:block}
 .tabs{display:flex;gap:4px;margin-left:8px;overflow-x:auto;scrollbar-width:none}.tab{flex:none}
-.tab{background:none;border:0;color:#aab3c5;padding:8px 12px;border-radius:4px;font-weight:600}
+.tab{background:none;border:0;color:#aab3c5;padding:8px 10px;border-radius:4px;font-weight:600}
 .tab.on{background:var(--navy2);color:#fff;box-shadow:inset 0 -2px 0 var(--amb)}
 .tab b{background:var(--amb);color:var(--ink);border-radius:20px;padding:0 7px;font-size:12px;margin-left:5px}
-.search{flex:1;max-width:280px;margin-left:auto;background:var(--navy2);border:1px solid #2a3550;border-radius:4px;padding:8px 12px;color:#fff}
+.search{flex:1;min-width:110px;max-width:280px;margin-left:auto;background:var(--navy2);border:1px solid #2a3550;border-radius:4px;padding:8px 12px;color:#fff}
 .search::placeholder{color:#7d879c}
 .meter{max-width:1180px;margin:auto;display:flex;gap:18px;align-items:center;padding:0 16px 10px;font-size:13px;color:#aab3c5;flex-wrap:wrap}
 .bar{flex:1;min-width:120px;height:6px;background:var(--navy2);border-radius:6px;overflow:hidden}
@@ -166,6 +166,48 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
  .sync{margin-left:auto}
  .toast{bottom:200px}
 }
+/* CallHub: resumen, empresas, historial, datos */
+.hub-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.hub-head h1{margin:0;font-size:36px;line-height:1}
+.hub-head .meta{margin:4px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid var(--line);border-top:3px solid var(--amb);border-radius:var(--r);padding:12px 14px}
+.kpi small{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--mute);font-weight:600}
+.kpi b{display:block;font:700 30px/1.1 "Barlow Condensed",sans-serif;color:var(--ink);margin-top:2px}
+.kpi b i{font-style:normal;color:var(--mute);font-size:20px}
+.kpi span{font-size:12.5px;color:var(--mute)}
+.hub2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.h2{margin:0 0 10px;font-size:22px}
+.bars{display:flex;gap:6px;align-items:flex-end;height:150px}
+.bc{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%}
+.bc .bv{flex:1;width:100%;display:flex;align-items:flex-end;position:relative;background:var(--bg);border-radius:3px}
+.bc .bv i{display:block;width:100%;background:var(--navy);border-radius:3px 3px 0 0;min-height:2px}
+.bc .bv em{position:absolute;top:4px;left:50%;transform:translateX(-50%);font:700 12px Figtree;font-style:normal;background:var(--amb);color:var(--ink);border-radius:10px;padding:0 6px}
+.bc small{font-size:10.5px;color:var(--mute);white-space:nowrap}
+.bc b{font-size:12px}
+.emb{display:grid;gap:6px}
+.emb button{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px 12px;font-size:14px;text-align:left}
+.emb button b{font:700 20px "Barlow Condensed"}
+.emb button:hover{border-color:var(--navy)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tsearch{flex:1;min-width:220px;border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:15px;background:#fff}
+.toolbar select{border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:14px;background:#fff}
+.li .mono{width:38px;height:38px;border-radius:4px;background:var(--navy);color:#fff;display:grid;place-items:center;font:700 15px "Barlow Condensed";flex:none}
+.li .st{text-align:right;display:grid;justify-items:end;gap:2px}
+.li .st small{font-size:12px;color:var(--mute)}
+.tl{display:grid;gap:0}
+.tli{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.tli:first-child{border-top:0}
+.tli .when{font-size:14px;min-width:0}
+.tli b{color:var(--ink)}
+.tli small{display:block;color:var(--mute);font-size:12.5px}
+.tli p{margin:4px 0;font-size:14px;white-space:pre-wrap;color:var(--body)}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--mute);padding:10px 12px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0}
+.tbl td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl tr[data-co]{cursor:pointer}.tbl tr[data-co]:hover td{background:var(--bg)}
+.cotb{margin-top:8px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.hub2{grid-template-columns:minmax(0,1fr)}.hub-head h1{font-size:30px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -189,9 +231,13 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
    <a href="/" title="Volver a Core" style="color:#aab3c5;text-decoration:none;font-size:13px;font-weight:600">← Core</a>
    <img class="logo" src="data:image/png;base64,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" alt="BlackGPS">
    <nav class="tabs">
-    <button class="tab on" data-view="call">Llamar</button>
+    <button class="tab on" data-view="dash">Resumen</button>
+    <button class="tab" data-view="call">Llamar</button>
     <button class="tab" data-view="fu">Seguimientos<b id="fuN">0</b></button>
     <button class="tab" data-view="dig"><span class="lg">Correo + </span>LinkedIn<b id="digN">0</b></button>
+    <button class="tab" data-view="cos">Empresas</button>
+    <button class="tab" data-view="hist">Historial</button>
+    <button class="tab" data-view="data">Datos</button>
     <button class="tab" data-view="guide">Guía</button>
    </nav>
    <input class="search" id="q" placeholder="Buscar empresa…" autocomplete="off">
@@ -207,10 +253,14 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
  </header>
 
  <main>
-  <section id="vCall"></section>
+  <section id="vDash"></section>
+  <section id="vCall" class="hidden"></section>
   <section id="vFu" class="hidden"></section>
   <section id="vDig" class="hidden"></section>
   <section id="vGuide" class="hidden"></section>
+  <section id="vCos" class="hidden"></section>
+  <section id="vHist" class="hidden"></section>
+  <section id="vData" class="hidden"></section>
  </main>
 
  <div class="res" id="resBar">
@@ -295,7 +345,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 
 /* ---------- State ---------- */
 let session=null, db=null, version=0, pending=[], saving=false;
-let ui={view:'call',queue:[],idx:0,current:null,obj:null,gk:false,last:null};
+let ui={view:(()=>{try{return sessionStorage.getItem('bgps.hub.view')||'dash'}catch{return 'dash'}})(),cosF:'abiertas',cosQ:'',cosId:null,hQ:'',hP:'30',hS:'',queue:[],idx:0,current:null,obj:null,gk:false,last:null};
 
 /* ---------- Auth + API ---------- */
 async function api(path,opt={}){
@@ -331,6 +381,7 @@ async function fetchRow(){
 
 /* ---------- Ops: serializables, se re-aplican si hay conflicto ---------- */
 function applyOp(d,op){
+ if(op.newCompany&&!d.companies.some(x=>x.id===op.newCompany.id))d.companies.push(JSON.parse(JSON.stringify(op.newCompany)));
  const c=d.companies.find(x=>x.id===op.companyId);if(!c)return;
  if(op.call&&!d.calls.some(k=>k.id===op.call.id))d.calls.push(op.call);
  if(op.undoCallId)d.calls=d.calls.filter(k=>k.id!==op.undoCallId);
@@ -628,6 +679,7 @@ function renderCall(){
    ${(c.contacts||[]).map(x=>`<div><b>${E(x.name||'Contacto')}</b>${E([x.role,x.phone,x.email].filter(Boolean).join(' · '))}</div>`).join('')}
    ${c.url?`<div><b>Web</b><a href="${E(/^https?:/.test(c.url)?c.url:'https://'+c.url)}" target="_blank" rel="noopener">${E(c.url)}</a></div>`:''}</div>
   </details>
+  <a class="sec" href="${E(cotLink(c))}" style="display:block;text-align:center;text-decoration:none">Cotizar BlackGPS →</a>
   <button class="sec" id="toDig">Mejor por correo + LinkedIn →</button>
  </article>
  <aside class="steps">
@@ -796,19 +848,201 @@ function renderGuide(){
  $('#vGuide').querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.cp);b.textContent='Copiado'}catch{b.textContent='Selecciona y copia'}});
 }
 
+
+/* ---------- CallHub: Resumen, Empresas, Historial y Datos (Core 2.22, 14-dic-2026) ---------- */
+const CONTACTO=['Contacto directo','Contacto indirecto','Interesado','Seguimiento','Reunión agendada','Cierre acordado','Sin interés'];
+const AVANCE=['Interesado','Reunión agendada','Propuesta enviada','Negociación','Evaluación técnica','Cierre acordado'];
+const isCall=k=>!k.channel;
+const monday=d=>{let x=d;while(dow(x)!==1)x=addDays(x,-1);return x};
+function cotLink(c){
+ const ct=phones(c)[0]||(c.contacts||[])[0]||{};const p=new URLSearchParams();
+ if(c.coreOppId)p.set('op',c.coreOppId);p.set('empresa',c.razonSocial||c.name);
+ if(ct.name&&!/central|recepci|por identificar/i.test(ct.name))p.set('contacto',ct.name);
+ if(ct.phone)p.set('tel',ct.phone);const em=ct.email||c.email;if(em)p.set('email',em);
+ const fl=parseInt(String(c.fleet||'').replace(/\D/g,''));if(fl)p.set('flota',fl);if(c.rut)p.set('rut',c.rut);
+ return '/cotizador-black/?'+p.toString();
+}
+function kpiBox(k,v,s){return `<div class="kpi"><small>${E(k)}</small><b>${v}</b>${s?`<span>${s}</span>`:''}</div>`}
+function renderDash(){
+ const d=today(),w0=monday(d),calls=db.calls.filter(isCall);
+ const hoy=calls.filter(k=>k.date===d),sem=calls.filter(k=>k.date>=w0&&k.date<=d);
+ const reuH=hoy.filter(k=>k.status==='Reunión agendada').length,reuS=sem.filter(k=>k.status==='Reunión agendada').length;
+ const efS=sem.filter(k=>CONTACTO.includes(k.status)).length;
+ const late=followups().filter(c=>c.nextDate<=d);
+ const dias=[...Array(15)].map((_,i)=>addDays(d,-14+i)).filter(x=>dow(x)%6).slice(-10);
+ const porDia=dias.map(x=>({d:x,n:calls.filter(k=>k.date===x).length,r:calls.filter(k=>k.date===x&&k.status==='Reunión agendada').length}));
+ const mx=Math.max(META_CALLS,...porDia.map(x=>x.n));
+ const emb=AVANCE.map(s=>[s,db.companies.filter(c=>c.status===s&&c.bucket!=='archivo').length]).filter(x=>x[1]);
+ const sig=ui.queue.slice(0,5).map(co).filter(Boolean);
+ const rq=(db.requests||[]).filter(r=>r.status!=='hecho');
+ $('#vDash').innerHTML=`<div class="hub-head"><div><h1>Tu jornada comercial</h1><p class="meta">${E(human(d))} · bloque de llamadas 10:00 a 12:00</p></div><button class="prim amb" id="goCall" style="width:auto">▶ ${ui.queue.length?'Seguir llamando ('+ui.queue.length+' en cola)':'Armar llamadas'}</button></div>
+ <div class="kpis">${kpiBox('Llamadas hoy',hoy.length+' <i>/ '+META_CALLS+'</i>','')}${kpiBox('Reuniones hoy',reuH+' <i>/ '+META_MEET+'</i>','')}${kpiBox('Esta semana',sem.length+' llamadas',reuS+' reuniones · '+(sem.length?Math.round(efS/sem.length*100):0)+'% contacto')}${kpiBox('Seguimientos',late.length,late.length?'para hoy o atrasados':'al día')}</div>
+ <div class="hub2">
+  <div class="card"><h2 class="h2">Últimos 10 días hábiles</h2><div class="bars">${porDia.map(x=>`<div class="bc" title="${E(human(x.d))}: ${x.n} llamadas, ${x.r} reuniones"><div class="bv"><i style="height:${x.n/mx*100}%"></i>${x.r?`<em>${x.r}</em>`:''}</div><small>${E(human(x.d).split(' ').slice(0,2).join(' '))}</small><b>${x.n}</b></div>`).join('')}</div><p class="meta" style="font-size:12px;margin:8px 0 0">Barra: llamadas del día (meta ${META_CALLS}). Número dorado: reuniones agendadas.</p></div>
+  <div class="card"><h2 class="h2">Siguientes en la cola</h2>${sig.length?`<div class="list">${sig.map(c=>`<div class="li" data-open="${E(c.id)}"><div class="t"><b>${E(c.name)}</b><small>${E([c.status&&c.status!=='Pendiente'?c.status:'Primer contacto',c.sector].filter(Boolean).join(' · '))}</small></div><span class="ghost">Llamar</span></div>`).join('')}</div>`:'<p class="meta">Cola vacía. Arma más llamadas o importa empresas en Datos.</p>'}</div>
+  <div class="card"><h2 class="h2">Seguimientos vencidos</h2>${late.length?`<div class="list">${late.slice(0,6).map(c=>`<div class="li" data-open="${E(c.id)}"><div class="when ${c.nextDate<d?'late':''}">${E(human(c.nextDate))}${c.nextTime?'<br>'+E(c.nextTime):''}</div><div class="t"><b>${E(c.name)}</b><small>${E(c.status||'')}</small></div></div>`).join('')}</div>${late.length>6?`<button class="sec" data-go="fu">Ver los ${late.length}</button>`:''}`:'<p class="meta">Nada atrasado. Bien.</p>'}</div>
+  <div class="card"><h2 class="h2">Oportunidades en curso</h2>${emb.length?`<div class="emb">${emb.map(([s,n])=>`<button data-st="${E(s)}"><span>${E(s)}</span><b>${n}</b></button>`).join('')}</div>`:'<p class="meta">Aún no hay interesados ni reuniones.</p>'}
+   <div id="dashCot" class="meta" style="font-size:13px;margin-top:12px"></div>${rq.length?`<p class="meta" style="font-size:13px">Claude tiene ${rq.length} pedido${rq.length>1?'s':''} en curso (resúmenes, decisores o correos).</p>`:''}</div>
+ </div>`;
+ $('#goCall').onclick=()=>{if(!ui.queue.length){const x=today();if(db.queues)delete db.queues[x];buildQueue()}setView('call')};
+ $('#vDash').querySelectorAll('[data-open]').forEach(r=>r.onclick=()=>openCo(r.dataset.open));
+ $('#vDash').querySelectorAll('[data-go]').forEach(r=>r.onclick=()=>setView(r.dataset.go));
+ $('#vDash').querySelectorAll('[data-st]').forEach(r=>r.onclick=()=>{ui.cosF='st:'+r.dataset.st;ui.cosId=null;setView('cos')});
+ coreRpc('app_bgps_cotizaciones',{}).then(q=>{const el=$('#dashCot');if(!el)return;const ab=q.filter(x=>['enviada','borrador'].includes(x.estado));el.innerHTML=`<b>Cotizaciones:</b> ${ab.length} abiertas en Core${ab[0]?` · última ${E(ab[0].numero)} ${E(ab[0].cliente||'')}`:''} · <a href="/#/cotizaciones">ver todas</a> · <a href="/cotizador-black/">nueva</a>`}).catch(()=>{});
+}
+/* Empresas: directorio y ficha 360 */
+const FILTROS=[['abiertas','Abiertas (en gestión)'],['cola','Elegibles para la cola'],['avance','Interesados, reuniones y cierres'],['sin','Sin contactar'],['cerradas','Sin interés, descartadas o archivo'],['todas','Todas']];
+function cosList(){
+ const f=ui.cosF||'abiertas',q=norm(ui.cosQ||'').trim();
+ let r=db.companies.filter(c=>{
+  if(f.startsWith('st:'))return c.status===f.slice(3);
+  if(f==='abiertas')return touched(c)&&!['Sin interés','Descartado','Número incorrecto','Archivo corporativo'].includes(c.status)&&c.bucket!=='archivo';
+  if(f==='cola')return eligible(c);
+  if(f==='avance')return AVANCE.includes(c.status);
+  if(f==='sin')return !touched(c)&&c.bucket!=='archivo';
+  if(f==='cerradas')return ['Sin interés','Descartado','Número incorrecto','Archivo corporativo'].includes(c.status)||c.bucket==='archivo';
+  return true});
+ if(q)r=r.filter(c=>norm([c.name,c.razonSocial,c.rut,c.sector,c.location,c.comuna,(c.contacts||[]).map(x=>x.name+' '+x.phone+' '+x.email).join(' ')].join(' ')).includes(q));
+ return r.sort((a,b)=>(b.lastCallDate||'').localeCompare(a.lastCallDate||'')||a.name.localeCompare(b.name));
+}
+function renderCos(){
+ if(ui.cosId&&co(ui.cosId))return renderFicha(co(ui.cosId));
+ const all=cosList(),r=all.slice(0,200),f=ui.cosF||'abiertas';
+ $('#vCos').innerHTML=`<div class="hub-head"><div><h1>Empresas</h1><p class="meta">${db.companies.length} empresas en la base · ficha, historial y cotización de cada cuenta.</p></div><button class="prim" id="newCo" style="width:auto">+ Nueva empresa</button></div>
+ <div class="toolbar"><input class="tsearch" id="cosQ" placeholder="Buscar nombre, RUT, rubro, comuna o contacto…" value="${E(ui.cosQ||'')}"><select id="cosF">${f.startsWith('st:')?`<option value="${E(f)}" selected>Estado: ${E(f.slice(3))}</option>`:''}${FILTROS.map(([k,t])=>`<option value="${k}" ${k===f?'selected':''}>${t}</option>`).join('')}</select><span class="meta" style="font-size:13px">${all.length} resultado${all.length===1?'':'s'}${all.length>200?' · mostrando 200':''}</span></div>
+ <div class="list">${r.map(c=>`<div class="li" data-co="${E(c.id)}"><div class="mono">${E((c.name||'?').replace(/[^A-Za-zÁÉÍÓÚÑ0-9 ]/g,'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</div><div class="t"><b>${E(c.name)}</b><small>${E([c.sector,c.location||c.comuna,c.fleet&&!/confirmar/i.test(c.fleet)?'Flota '+c.fleet:''].filter(Boolean).join(' · ')||'Sin datos de rubro')}</small></div><div class="st"><span class="tag ${AVANCE.includes(c.status)?'w':''}">${E(c.status||'Pendiente')}</span><small>${c.lastCallDate?'Última: '+E(human(c.lastCallDate)):'Sin gestiones'}</small></div></div>`).join('')||'<div class="empty"><h2>Sin empresas</h2><p>Prueba otro filtro o importa un listado en Datos.</p></div>'}</div>`;
+ let t;$('#cosQ').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{ui.cosQ=e.target.value;renderCos();const i=$('#cosQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},200)};
+ $('#cosF').onchange=e=>{ui.cosF=e.target.value;renderCos()};
+ $('#newCo').onclick=()=>coSheet(null);
+ $('#vCos').querySelectorAll('[data-co]').forEach(x=>x.onclick=()=>{ui.cosId=x.dataset.co;renderCos();window.scrollTo({top:0})});
+}
+function renderFicha(c){
+ const h=callsOf(c.id),ct=c.contacts||[];
+ const row=(k,v)=>v?`<div><b>${E(k)}</b>${E(v)}</div>`:'';
+ $('#vCos').innerHTML=`<button class="ghost" id="backCos" style="margin-bottom:12px">← Empresas</button>
+ <div class="grid"><article class="card">
+  <div class="pos"><span>Ficha comercial</span><span>${E(c.bucket||'')}</span></div>
+  <h1 class="name">${E(c.name)}</h1>
+  <div class="meta">${E([c.razonSocial&&c.razonSocial!==c.name?c.razonSocial:'',c.rut?'RUT '+c.rut:'',c.sector,c.location||c.comuna].filter(Boolean).join(' · '))}</div>
+  <div>${c.status?`<span class="tag ${AVANCE.includes(c.status)?'w':''}">${E(c.status)}</span>`:''}${c.fleet&&!/confirmar/i.test(c.fleet)?`<span class="tag">Flota: ${E(c.fleet)}</span>`:''}${c.nextDate?`<span class="tag">Próximo: ${E(human(c.nextDate))}${c.nextTime?' '+E(c.nextTime):''}</span>`:''}${c.coreOppId?'<span class="tag">En Core</span>':''}</div>
+  <div class="acts" style="margin-top:14px">${phones(c).length?`<button class="prim amb" id="fCall" style="width:auto">Llamar ahora</button>`:''}<a class="prim" href="${E(cotLink(c))}" style="width:auto;text-decoration:none">Cotizar</a><button class="chip" id="fEdit">Editar ficha</button><button class="chip" id="fCt">+ Contacto</button>${c.url?`<a class="chip" href="${E(/^https?:/.test(c.url)?c.url:'https://'+c.url)}" target="_blank" rel="noopener">Web</a>`:''}</div>
+  <div class="sect" style="font-size:16px">Contactos (${ct.length})</div>
+  <div class="why" style="margin-top:0;border-top:0;padding-top:0">${ct.map(x=>`<div><b>${E(x.name||'Contacto')}</b>${E([x.role,x.phone,x.email].filter(Boolean).join(' · '))}${x.phone&&digits(x.phone).length>=8?` · <a href="tel:${E(digits(x.phone).replace(/^56/,'+56'))}">llamar</a>`:''}</div>`).join('')||'<div class="meta">Sin contactos.</div>'}</div>
+  <div class="why">${row('A qué se dedica',c.description)}${row('Operación',c.operations)}${row('Dolor probable',c.pains)}${row('Pregunta de diagnóstico',c.question)}${row('Solución BlackGPS',c.solution)}${row('Tamaño',c.size)}${row('Competencia',c.competencia)}${c.notes?`<div><b>Última nota</b><span style="white-space:pre-wrap">${E(String(c.notes))}</span></div>`:''}</div>
+  ${briefHTML(c)}
+ </article>
+ <aside class="card"><h2 class="h2">Historial (${h.length})</h2>${h.length?`<div class="tl">${h.map(k=>`<div class="tli"><div class="when ${k.status==='Reunión agendada'||k.status==='Cierre acordado'?'':''}">${E(human(k.date))}</div><div><b>${E(k.status||'')}</b>${k.channel?` <i class="pill">${E(k.channel)}</i>`:''}${k.interlocutor?`<small>Con ${E(k.interlocutor)}</small>`:''}${k.notes?`<p>${E(k.notes)}</p>`:''}${k.nextAction?`<small>→ ${E(k.nextAction)}${k.nextDate?' · '+E(human(k.nextDate)):''}</small>`:''}</div></div>`).join('')}</div>`:'<p class="meta">Todavía no hay gestiones registradas.</p>'}</aside></div>`;
+ $('#backCos').onclick=()=>{ui.cosId=null;renderCos()};
+ if($('#fCall'))$('#fCall').onclick=()=>openCo(c.id);
+ $('#fEdit').onclick=()=>coSheet(c);$('#fCt').onclick=()=>ctSheet(c);
+ bindAsk($('#vCos'),c);
+}
+function coSheet(c){
+ const ct=c?(c.contacts||[])[0]||{}:{};const v=(k)=>E(c?.[k]||'');
+ sheet(`<h2>${c?'Editar '+E(c.name):'Nueva empresa'}</h2>
+ <div class="f"><label>Empresa *</label><input id="cN" value="${v('name')}" required></div>
+ <div class="two"><div class="f"><label>RUT</label><input id="cR" value="${v('rut')}"></div><div class="f"><label>Flota (vehículos)</label><input id="cF" value="${v('fleet')}" placeholder="Ej. 12"></div></div>
+ <div class="two"><div class="f"><label>Rubro</label><input id="cS" value="${v('sector')}"></div><div class="f"><label>Comuna / ubicación</label><input id="cL" value="${v('location')}"></div></div>
+ <div class="f"><label>A qué se dedica</label><textarea id="cD" rows="2">${v('description')}</textarea></div>
+ <div class="f"><label>Dolor probable (hipótesis)</label><textarea id="cP" rows="2">${v('pains')}</textarea></div>
+ <div class="f"><label>Web</label><input id="cU" value="${v('url')}"></div>
+ ${c?'':`<div class="two"><div class="f"><label>Contacto</label><input id="kN"></div><div class="f"><label>Cargo</label><input id="kR"></div></div><div class="two"><div class="f"><label>Teléfono</label><input id="kP" inputmode="tel"></div><div class="f"><label>Correo</label><input id="kE" type="email"></div></div>`}
+ <button class="prim" id="cOk">${c?'Guardar cambios':'Crear y dejar en la cola'}</button>`,()=>{$('#cOk').onclick=()=>{
+  const name=$('#cN').value.trim();if(!name){$('#cN').focus();return}
+  const patch={name,rut:$('#cR').value.trim(),fleet:$('#cF').value.trim(),sector:$('#cS').value.trim(),location:$('#cL').value.trim(),description:$('#cD').value.trim(),pains:$('#cP').value.trim(),url:$('#cU').value.trim()};
+  if(c){push({companyId:c.id,patch});toast('Ficha actualizada');close();render();return}
+  const dup=db.companies.find(x=>norm(x.name)===norm(name)||(patch.rut&&digits(x.rut)===digits(patch.rut)));
+  if(dup){close();toast('Ya existe: '+dup.name);ui.cosId=dup.id;setView('cos');return}
+  const id='manual-'+Date.now();
+  const nc={id,...patch,source:'CallHub · alta manual',bucket:'manual',priority:'Alta',owner:'Felipe',status:'Pendiente',stage:'Prospecto',readiness:'Llamada prioritaria',createdAt:new Date().toISOString(),tags:['manual'],
+   contacts:[{name:$('#kN').value.trim()||'Por identificar',role:$('#kR').value.trim(),phone:$('#kP').value.trim(),email:$('#kE').value.trim(),confirmed:false}]};
+  push({companyId:id,newCompany:nc});close();toast('Empresa creada');ui.cosId=id;setView('cos');
+ }});
+}
+function ctSheet(c){
+ sheet(`<h2>Nuevo contacto · ${E(c.name)}</h2><div class="two"><div class="f"><label>Nombre *</label><input id="kN"></div><div class="f"><label>Cargo</label><input id="kR"></div></div><div class="two"><div class="f"><label>Teléfono</label><input id="kP" inputmode="tel"></div><div class="f"><label>Correo</label><input id="kE" type="email"></div></div><button class="prim" id="kOk">Agregar contacto</button>`,()=>{$('#kOk').onclick=()=>{
+  const name=$('#kN').value.trim();if(!name){$('#kN').focus();return}
+  push({companyId:c.id,contact:{name,role:$('#kR').value.trim(),phone:$('#kP').value.trim(),email:$('#kE').value.trim(),confirmed:true}});close();toast('Contacto agregado');render()}});
+}
+/* Historial de gestiones */
+function histRows(){
+ const q=norm(ui.hQ||'').trim(),p=ui.hP||'30',st=ui.hS||'',d=today(),from=p==='todo'?'':addDays(d,-(+p));
+ return db.calls.filter(k=>(!from||k.date>=from)&&(!st||k.status===st)&&(!q||norm((co(k.companyId)||{}).name+' '+k.status+' '+(k.notes||'')+' '+(k.interlocutor||'')).includes(q)))
+  .sort((a,b)=>(b.createdAt||b.date||'').localeCompare(a.createdAt||a.date||''));
+}
+function renderHist(){
+ const r=histRows(),sts=[...new Set(db.calls.map(k=>k.status).filter(Boolean))].sort();
+ const by=s=>r.filter(k=>k.status===s).length;
+ $('#vHist').innerHTML=`<div class="hub-head"><div><h1>Historial</h1><p class="meta">${db.calls.length} gestiones registradas · cada una fechada y ligada a su empresa.</p></div><button class="sec" id="hCsv" style="width:auto;margin:0">↓ Exportar CSV</button></div>
+ <div class="toolbar"><input class="tsearch" id="hQ" placeholder="Buscar empresa, nota o interlocutor…" value="${E(ui.hQ||'')}"><select id="hP">${[['7','Últimos 7 días'],['30','Últimos 30 días'],['90','Últimos 90 días'],['todo','Todo']].map(([k,t])=>`<option value="${k}" ${k===(ui.hP||'30')?'selected':''}>${t}</option>`).join('')}</select><select id="hS"><option value="">Todos los resultados</option>${sts.map(s=>`<option ${s===ui.hS?'selected':''}>${E(s)}</option>`).join('')}</select></div>
+ <div class="kpis">${kpiBox('Gestiones',r.length,'')}${kpiBox('Contactos efectivos',r.filter(k=>CONTACTO.includes(k.status)).length,'')}${kpiBox('Reuniones',by('Reunión agendada'),'')}${kpiBox('No respondió',by('No respondió'),'')}</div>
+ <div class="card" style="padding:0;overflow:auto"><table class="tbl"><thead><tr><th>Fecha</th><th>Empresa</th><th>Resultado</th><th>Con</th><th>Detalle</th></tr></thead><tbody>${r.slice(0,400).map(k=>`<tr data-co="${E(k.companyId)}"><td style="white-space:nowrap">${E(human(k.date))}</td><td><b>${E((co(k.companyId)||{}).name||'Empresa eliminada')}</b></td><td><span class="tag ${AVANCE.includes(k.status)?'w':''}">${E(k.status||'')}</span>${k.channel?` <i class="pill">${E(k.channel)}</i>`:''}</td><td>${E(k.interlocutor||'')}</td><td style="min-width:260px">${E(k.notes||'')}${k.nextAction?`<div class="meta" style="font-size:12.5px">→ ${E(k.nextAction)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="meta">Sin gestiones en ese filtro.</td></tr>'}</tbody></table></div>`;
+ let t;$('#hQ').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{ui.hQ=e.target.value;renderHist();const i=$('#hQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},200)};
+ $('#hP').onchange=e=>{ui.hP=e.target.value;renderHist()};$('#hS').onchange=e=>{ui.hS=e.target.value;renderHist()};
+ $('#hCsv').onclick=()=>dl('historial-callhub-'+today()+'.csv',toCSV([['Fecha','Empresa','Resultado','Canal','Interlocutor','Teléfono','Notas','Próxima acción','Próxima fecha'],...r.map(k=>[k.date,(co(k.companyId)||{}).name||'',k.status,k.channel||'llamada',k.interlocutor,k.phone,k.notes,k.nextAction,k.nextDate])]));
+ $('#vHist').querySelectorAll('tr[data-co]').forEach(x=>x.onclick=()=>{ui.cosId=x.dataset.co;setView('cos')});
+}
+/* Datos: importar y exportar */
+const csvCell=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const toCSV=rows=>'﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\n');
+function dl(name,text,type='text/csv'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function parseCSV(t){
+ t=t.replace(/^﻿/,'');const sep=(t.split('\n')[0].match(/;/g)||[]).length>(t.split('\n')[0].match(/,/g)||[]).length?';':',';
+ const rows=[];let r=[],f='',q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'&&t[i+1]==='"'){f+='"';i++}else if(ch==='"')q=false;else f+=ch}else if(ch==='"')q=true;else if(ch===sep){r.push(f);f=''}else if(ch==='\n'){r.push(f);rows.push(r);r=[];f=''}else if(ch!=='\r')f+=ch}
+ if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()));
+}
+const pick=(raw,keys)=>{for(const k of Object.keys(raw)){if(keys.includes(norm(k).trim()))return String(raw[k]||'').trim()}return ''};
+function importCsv(text){
+ const rows=parseCSV(text);if(rows.length<2)throw new Error('El archivo no tiene filas.');
+ const hd=rows[0];let nuevas=0,act=0,ign=0;const ops=[];const vistos=new Map();
+ for(const r of rows.slice(1)){
+  const raw=Object.fromEntries(hd.map((h,i)=>[h,r[i]||'']));
+  const name=pick(raw,['empresa','razon social','organizacion','cliente','nombre empresa','company','organization','nombre']);if(!name){ign++;continue}
+  const ct={name:pick(raw,['contacto','persona','nombre contacto','contact name']),role:pick(raw,['cargo','area','rol']),phone:pick(raw,['telefono','movil','celular','phone','whatsapp','fono']),email:pick(raw,['correo','email','e-mail','mail']),confirmed:false};
+  const extra={rut:pick(raw,['rut']),sector:pick(raw,['rubro','actividad','sector','industria','giro']),location:pick(raw,['comuna','ubicacion','ciudad','direccion']),fleet:pick(raw,['flota','vehiculos','n vehiculos','camiones'])};
+  const c=db.companies.find(x=>norm(x.name)===norm(name)||(extra.rut&&x.rut&&digits(x.rut)===digits(extra.rut)))||vistos.get(norm(name));
+  if(c){act++;const has=(c.contacts||[]).some(x=>(ct.phone&&digits(x.phone)===digits(ct.phone))||(ct.email&&norm(x.email)===norm(ct.email)));if((ct.phone||ct.email)&&!has)ops.push({companyId:c.id,contact:{...ct,name:ct.name||'Contacto importado'}});const p={};for(const k in extra)if(extra[k]&&!c[k])p[k]=extra[k];if(Object.keys(p).length)ops.push({companyId:c.id,patch:p});continue}
+  nuevas++;const id='imp-'+Date.now()+'-'+nuevas;
+  const nc={id,name,...extra,source:'CallHub · importación CSV',bucket:'manual',priority:'Media',owner:'Felipe',status:'Pendiente',stage:'Prospecto',readiness:'Llamada prioritaria',createdAt:new Date().toISOString(),tags:['importada-'+today()],contacts:[{...ct,name:ct.name||'Por identificar'}]};
+  vistos.set(norm(name),nc);ops.push({companyId:id,newCompany:nc});
+ }
+ ops.forEach(o=>{applyOp(db,o);pending.push(o)});try{localStorage.setItem(LS_PEND,JSON.stringify(pending))}catch{}save();
+ return {nuevas,act,ign};
+}
+function renderData(){
+ const d=today(),act=db.companies.filter(c=>c.bucket!=='archivo').length;
+ $('#vData').innerHTML=`<div class="hub-head"><div><h1>Datos</h1><p class="meta">Base de CallHub v${version} · ${db.companies.length} empresas (${act} activas) · ${db.calls.length} gestiones · guardada en la nube.</p></div></div>
+ <div class="hub2">
+  <div class="card"><h2 class="h2">Importar empresas</h2><p class="meta" style="font-size:14px">CSV de Asisma, de una planilla o de una lista de prospección. Reconoce columnas como empresa, RUT, contacto, cargo, teléfono, correo, rubro, comuna y flota. No duplica: si la empresa ya existe, solo suma contactos nuevos y completa datos vacíos.</p>
+   <label class="prim amb" style="display:block;text-align:center;cursor:pointer">↑ Elegir archivo CSV<input type="file" id="imp" accept=".csv,.txt" hidden></label>
+   <button class="sec" id="tpl">Descargar plantilla CSV</button><div id="impRes" class="meta" style="font-size:13px;margin-top:8px"></div></div>
+  <div class="card"><h2 class="h2">Exportar</h2>
+   <button class="sec" id="xCos">↓ Empresas (CSV)</button><button class="sec" id="xHist">↓ Historial de gestiones (CSV)</button><button class="sec" id="xJson">↓ Respaldo completo (JSON)</button>
+   <p class="meta" style="font-size:13px;margin-top:10px">El respaldo JSON es una copia de seguridad: no se restaura desde aquí para no pisar lo que registran los agentes.</p></div>
+  <div class="card"><h2 class="h2">Metas y ritmo</h2><ul class="meta" style="font-size:14px;padding-left:18px;margin:0"><li>Meta diaria: <b>${META_CALLS} llamadas</b> y <b>${META_MEET} reuniones</b> (Core, core.metas).</li><li>Tope de ${MAX_TRIES} intentos sin contacto; después pasa a nutrición 60 días.</li><li>Cola del día: seguimientos vencidos primero, luego los que no contestaron y después los frescos mejor investigados.</li><li>Hoy: ${db.calls.filter(k=>k.date===d&&isCall(k)).length} llamadas registradas.</li></ul></div>
+ </div>`;
+ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=importCsv(await f.text());$('#impRes').innerHTML=`<b>Listo:</b> ${r.nuevas} empresas nuevas, ${r.act} ya existían (se completaron), ${r.ign} filas sin nombre de empresa. Las nuevas entran a la cola desde mañana.`;buildQueue();refreshMeters()}catch(err){$('#impRes').textContent='No pude leer el archivo: '+err.message}e.target.value=''};
+ $('#tpl').onclick=()=>dl('plantilla-callhub.csv',toCSV([['Empresa','RUT','Contacto','Cargo','Teléfono','Correo','Rubro','Comuna','Flota'],['Transportes Ejemplo SpA','76.000.000-0','Ana Pérez','Jefa de flota','+56 9 1234 5678','ana@ejemplo.cl','Transporte de carga','Quilicura','15']]));
+ $('#xCos').onclick=()=>dl('empresas-callhub-'+d+'.csv',toCSV([['Empresa','RUT','Rubro','Ubicación','Flota','Estado','Última gestión','Próxima fecha','Contacto','Cargo','Teléfono','Correo','Origen'],...db.companies.map(c=>{const k=(c.contacts||[])[0]||{};return [c.name,c.rut,c.sector,c.location||c.comuna,c.fleet,c.status,c.lastCallDate,c.nextDate,k.name,k.role,k.phone,k.email,c.bucket]})]));
+ $('#xHist').onclick=()=>dl('historial-callhub-'+d+'.csv',toCSV([['Fecha','Empresa','Resultado','Canal','Interlocutor','Teléfono','Notas','Próxima acción','Próxima fecha'],...db.calls.map(k=>[k.date,(co(k.companyId)||{}).name||'',k.status,k.channel||'llamada',k.interlocutor,k.phone,k.notes,k.nextAction,k.nextDate])]));
+ $('#xJson').onclick=()=>dl('respaldo-callhub-'+d+'.json',JSON.stringify(db,null,1),'application/json');
+}
+
 /* ---------- Búsqueda ---------- */
 let qt;$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>search(e.target.value),150)});
 function search(v){
  v=norm(v).trim();if(v.length<2){if(ui.view==='search')setView('call');return}
  const r=db.companies.filter(c=>norm(c.name+' '+(c.sector||'')+' '+(c.location||'')+' '+(c.contacts||[]).map(x=>x.name).join(' ')).includes(v)).slice(0,25);
- ui.view='search';['#vCall','#vGuide','#vDig'].forEach(s=>$(s).classList.add('hidden'));$('#vFu').classList.remove('hidden');$('#resBar').classList.add('hidden');
+ ui.view='search';VIEWS.forEach(([,s])=>{if(s!=='#vFu')$(s).classList.add('hidden')});$('#vFu').classList.remove('hidden');$('#resBar').classList.add('hidden');
  $('#vFu').innerHTML=`<div class="sect">${r.length} resultado(s)</div><div class="list">${r.map(c=>`<div class="li" data-open="${E(c.id)}"><div class="t"><b>${E(c.name)}</b><small>${E([c.status||'Pendiente',c.sector,c.location].filter(Boolean).join(' · '))}</small></div><button class="ghost">Abrir</button></div>`).join('')}</div>`;
  $('#vFu').querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{$('#q').value='';openCo(x.dataset.open)});
 }
 
 /* ---------- Vistas, métricas, toast ---------- */
 function setView(v){ui.view=v;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.view===v));render()}
-document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{if(t.dataset.view==='call')ui.current=null;setView(t.dataset.view)});
+const VIEWS=[['dash','#vDash'],['call','#vCall'],['fu','#vFu'],['dig','#vDig'],['cos','#vCos'],['hist','#vHist'],['data','#vData'],['guide','#vGuide']];
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{if(t.dataset.view==='call')ui.current=null;if(t.dataset.view==='cos')ui.cosId=null;setView(t.dataset.view)});
 function refreshMeters(){
  if(!db)return;const d=today();
  const calls=db.calls.filter(k=>k.date===d&&!k.channel).length,meet=db.calls.filter(k=>k.date===d&&k.status==='Reunión agendada').length;
@@ -819,9 +1053,12 @@ function refreshMeters(){
  const rq=reqCount();$('#claudeQ').textContent=rq?'Claude: '+rq+' pedido'+(rq>1?'s':'')+' en curso':'';
 }
 function render(){
- $('#vCall').classList.toggle('hidden',ui.view!=='call');$('#vFu').classList.toggle('hidden',ui.view!=='fu');$('#vGuide').classList.toggle('hidden',ui.view!=='guide');$('#vDig').classList.toggle('hidden',ui.view!=='dig');
+ if(!VIEWS.some(([v])=>v===ui.view))ui.view='dash';
+ VIEWS.forEach(([v,s])=>$(s).classList.toggle('hidden',ui.view!==v));
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.view===ui.view));
+ try{sessionStorage.setItem('bgps.hub.view',ui.view)}catch{}
  $('#resBar').classList.toggle('hidden',ui.view!=='call');
- if(ui.view==='call')renderCall();else if(ui.view==='fu')renderFu();else if(ui.view==='guide')renderGuide();else if(ui.view==='dig')renderDig();
+ ({call:renderCall,fu:renderFu,guide:renderGuide,dig:renderDig,dash:renderDash,cos:renderCos,hist:renderHist,data:renderData})[ui.view]();
  refreshMeters();window.scrollTo({top:0});
 }
 function toast(t,withUndo){
@@ -839,7 +1076,7 @@ document.addEventListener('keydown',e=>{
 });
 setInterval(async()=>{ // si un agente o CallHub cambió la base, la traigo cuando estoy quieto
  if(!db||pending.length||saving||$('#sheet').innerHTML)return;
- try{const row=await api('/rest/v1/callhub_workspaces?select=version&owner_id=eq.'+session.user.id);if(row[0]&&+row[0].version>version){const r=await fetchRow();db=r.payload;version=+r.version;const keep=ui.queue[ui.idx];const cur=ui.current;buildQueue();if(keep&&ui.queue.includes(keep))ui.idx=ui.queue.indexOf(keep);ui.current=cur;setSync('Actualizado · v'+version);if(!document.activeElement||document.activeElement.id!=='note')render()}}catch{}
+ try{const row=await api('/rest/v1/callhub_workspaces?select=version&owner_id=eq.'+session.user.id);if(row[0]&&+row[0].version>version){const r=await fetchRow();db=r.payload;version=+r.version;const keep=ui.queue[ui.idx];const cur=ui.current;buildQueue();if(keep&&ui.queue.includes(keep))ui.idx=ui.queue.indexOf(keep);ui.current=cur;setSync('Actualizado · v'+version);if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))render()}}catch{}
 },reqCount&&db&&reqCount()?20000:60000);
 
 /* ---------- Arranque ---------- */
