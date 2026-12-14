@@ -129,6 +129,11 @@ summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--mute)}
 .toast button{background:none;border:0;color:var(--amb);font-weight:700}
 :focus-visible{outline:2px solid var(--amb);outline-offset:2px}
 /* resumen de empresa y vía digital */
+.webbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 2px}
+.webbar a,.webbar button{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-decoration:none;cursor:pointer}
+.webbar a.wmain{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+.webbar a:hover,.webbar button:hover{border-color:var(--amb)}
+.webbar small{color:var(--mute);font-size:11.5px}
 .brief{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--amb);border-radius:4px;padding:12px 14px}
 .brief .bh{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--goldtx)}
 .brief .bh span{color:var(--mute);text-transform:none;letter-spacing:0}
@@ -520,9 +525,30 @@ function ask(c,type){
  push({companyId:c.id,request:{id:'req-'+Date.now()+'-'+Math.floor(Math.random()*1000),type,companyId:c.id,company:c.name,status:'pendiente',createdAt:new Date().toISOString()}});
  toast(type==='resumen'?'Pedido a Claude: resumen de '+c.name:'Pedido a Claude: decisores y correo para '+c.name);render();
 }
+const SOCIAL=/(^|\.)(linkedin|facebook|instagram|twitter|x|youtube|tiktok|google|bing)\.(com|cl)$/i;
+const FREEMAIL=/^(gmail|googlemail|hotmail|outlook|yahoo|live|icloud|me|msn|vtr|gmx|proton|protonmail|terra|tie)\./i;
+function webInfo(c){
+ const raw=String(c.url||'').trim();let u=null;
+ if(/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(raw)){try{u=new URL(/^https?:/i.test(raw)?raw:'https://'+raw)}catch(e){u=null}}
+ const host=u?u.hostname.replace(/^www\./,''):'';const social=u&&SOCIAL.test(host);
+ let home=u&&!social?u.origin+'/':'',fuente=c.urlFuente||'';
+ const page=u&&!social&&u.pathname.length>1?u.href:'';
+ if(!home){const m=[c.email,c.masterEmail,...(c.contacts||[]).map(x=>x.email)].map(x=>String(x||'').toLowerCase().split('@')[1]||'').find(d=>d&&/\./.test(d)&&!FREEMAIL.test(d));if(m){home='https://'+m+'/';fuente='dominio del correo'}}
+ const q=encodeURIComponent((c.razonSocial||c.name)+' '+(c.location||c.comuna||'Chile'));
+ return {home,host:home?new URL(home).hostname.replace(/^www\./,''):'',page,fuente,
+  li:social&&/linkedin/.test(host)?u.href:'https://www.linkedin.com/search/results/companies/?keywords='+encodeURIComponent(c.razonSocial||c.name),
+  ig:c.instagram?(/^https?:/.test(c.instagram)?c.instagram:'https://www.instagram.com/'+String(c.instagram).replace(/^@/,'')):'',
+  google:'https://www.google.com/search?q='+q,
+  news:'https://www.google.com/search?tbm=nws&q='+encodeURIComponent(c.razonSocial||c.name)};
+}
+function webBar(c){
+ const w=webInfo(c),a=(h,t,cl)=>`<a ${cl?`class="${cl}"`:''} href="${E(h)}" target="_blank" rel="noopener">${t}</a>`;
+ return `<div class="webbar">${w.home?a(w.home,'🌐 '+E(w.host)+' ↗','wmain'):`<button data-addweb>+ Agregar sitio web</button>`}${w.page?a(w.page,'Página vista'):''}${a(w.li,'LinkedIn')}${w.ig?a(w.ig,'Instagram'):''}${a(w.google,'Google')}${a(w.news,'Noticias')}${w.fuente&&w.home?`<small>web desde ${E(w.fuente)}</small>`:''}</div>`;
+}
+function bindWeb(root,c){root.querySelectorAll('[data-addweb]').forEach(b=>b.onclick=()=>coSheet(c))}
 function briefHTML(c){
  const b=c.brief;const g='https://www.google.com/search?q='+encodeURIComponent(c.name+' '+(c.location||'Chile'));
- const web=c.url?`<a href="${E(/^https?:/.test(c.url)?c.url:'https://'+c.url)}" target="_blank" rel="noopener">Sitio web</a> · `:'';
+ const wi=webInfo(c),web=wi.home?`<a href="${E(wi.home)}" target="_blank" rel="noopener">Sitio web</a> · `:'';
  if(b&&(b.resumen||b.operacion)){
   return `<div class="brief"><div class="bh"><b>La empresa en 20 segundos</b><span>${b.fecha?E(human(b.fecha)):''}</span></div>
    ${b.resumen?`<p>${E(b.resumen)}</p>`:''}
@@ -662,6 +688,7 @@ function renderCall(){
   <div class="pos"><span>${E(pos)}</span><span>${t?'Intento '+(t+1)+' de '+MAX_TRIES:touched(c)?'Seguimiento':'Primer contacto'}</span></div>
   <h1 class="name">${E(c.name)}</h1>
   <div class="meta">${E([c.sector,c.location].filter(Boolean).join(' · '))}</div>
+  ${webBar(c)}
   <div>${c.fleet&&!/confirmar/i.test(c.fleet)?'<span class="tag">Flota: '+E(c.fleet)+'</span>':''}${c.status&&c.status!=='Pendiente'?'<span class="tag w">'+E(c.status)+'</span>':''}${c.nextDate&&touched(c)?'<span class="tag">Tocaba: '+E(human(c.nextDate))+'</span>':''}</div>
   <div class="who"><div><div class="p">${E(ct.name||'Sin nombre de contacto')}</div><div class="r">${E((ct.role||'').split('·')[0])}</div></div></div>
   ${ct.phone?`<a class="phone" href="tel:${E(digits(ct.phone).replace(/^56/,'+56'))}">${E(ct.phone)}</a>`:''}
@@ -697,7 +724,7 @@ function renderCall(){
    ${ui.obj!=null?`<div class="ans">${E(OBJ[ui.obj].r.replace('{A}',dayName(A)).replace('{B}',dayName(B)))}<div class="tip">${E(OBJ[ui.obj].t)}</div></div>`:''}
   </div>
  </aside></div>`;
- $('#gk').onclick=()=>{ui.gk=!ui.gk;renderCall()};
+ bindWeb(el,c);$('#gk').onclick=()=>{ui.gk=!ui.gk;renderCall()};
  $('#toDig').onclick=()=>setChannel(c,'digital');
  const am=$('#askMail');if(am)am.onclick=()=>mailSheet(c);
  const ms=$('#mailSent');if(ms)ms.onclick=()=>{const d=today();push({companyId:c.id,call:{id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status:'Correo enviado',channel:'correo',interlocutor:(c.emailDraft||{}).to||'',phone:'',notes:(c.emailDraft||{}).subject||'',reason:'',nextAction:'Seguimiento día 3 con un dato nuevo',nextDate:nextBiz(d,3),source:'BlackGPS Llamar',createdAt:new Date().toISOString()},patch:{emailDraft:{...(c.emailDraft||{}),estado:'enviado',enviado:d}}});toast('Correo registrado. Seguimiento el '+human(nextBiz(d,3)));renderCall()};
@@ -924,8 +951,9 @@ function renderFicha(c){
   <div class="pos"><span>Ficha comercial</span><span>${E(c.bucket||'')}</span></div>
   <h1 class="name">${E(c.name)}</h1>
   <div class="meta">${E([c.razonSocial&&c.razonSocial!==c.name?c.razonSocial:'',c.rut?'RUT '+c.rut:'',c.sector,c.location||c.comuna].filter(Boolean).join(' · '))}</div>
+  ${webBar(c)}
   <div>${c.status?`<span class="tag ${AVANCE.includes(c.status)?'w':''}">${E(c.status)}</span>`:''}${c.fleet&&!/confirmar/i.test(c.fleet)?`<span class="tag">Flota: ${E(c.fleet)}</span>`:''}${c.nextDate?`<span class="tag">Próximo: ${E(human(c.nextDate))}${c.nextTime?' '+E(c.nextTime):''}</span>`:''}${c.coreOppId?'<span class="tag">En Core</span>':''}</div>
-  <div class="acts" style="margin-top:14px">${phones(c).length?`<button class="prim amb" id="fCall" style="width:auto">Llamar ahora</button>`:''}<a class="prim" href="${E(cotLink(c))}" style="width:auto;text-decoration:none">Cotizar</a><button class="chip" id="fEdit">Editar ficha</button><button class="chip" id="fCt">+ Contacto</button>${c.url?`<a class="chip" href="${E(/^https?:/.test(c.url)?c.url:'https://'+c.url)}" target="_blank" rel="noopener">Web</a>`:''}</div>
+  <div class="acts" style="margin-top:14px">${phones(c).length?`<button class="prim amb" id="fCall" style="width:auto">Llamar ahora</button>`:''}<a class="prim" href="${E(cotLink(c))}" style="width:auto;text-decoration:none">Cotizar</a><button class="chip" id="fEdit">Editar ficha</button><button class="chip" id="fCt">+ Contacto</button></div>
   <div class="sect" style="font-size:16px">Contactos (${ct.length})</div>
   <div class="why" style="margin-top:0;border-top:0;padding-top:0">${ct.map(x=>`<div><b>${E(x.name||'Contacto')}</b>${E([x.role,x.phone,x.email].filter(Boolean).join(' · '))}${x.phone&&digits(x.phone).length>=8?` · <a href="tel:${E(digits(x.phone).replace(/^56/,'+56'))}">llamar</a>`:''}</div>`).join('')||'<div class="meta">Sin contactos.</div>'}</div>
   <div class="why">${row('A qué se dedica',c.description)}${row('Operación',c.operations)}${row('Dolor probable',c.pains)}${row('Pregunta de diagnóstico',c.question)}${row('Solución BlackGPS',c.solution)}${row('Tamaño',c.size)}${row('Competencia',c.competencia)}${c.notes?`<div><b>Última nota</b><span style="white-space:pre-wrap">${E(String(c.notes))}</span></div>`:''}</div>
@@ -934,7 +962,7 @@ function renderFicha(c){
  <aside class="card"><h2 class="h2">Historial (${h.length})</h2>${h.length?`<div class="tl">${h.map(k=>`<div class="tli"><div class="when ${k.status==='Reunión agendada'||k.status==='Cierre acordado'?'':''}">${E(human(k.date))}</div><div><b>${E(k.status||'')}</b>${k.channel?` <i class="pill">${E(k.channel)}</i>`:''}${k.interlocutor?`<small>Con ${E(k.interlocutor)}</small>`:''}${k.notes?`<p>${E(k.notes)}</p>`:''}${k.nextAction?`<small>→ ${E(k.nextAction)}${k.nextDate?' · '+E(human(k.nextDate)):''}</small>`:''}</div></div>`).join('')}</div>`:'<p class="meta">Todavía no hay gestiones registradas.</p>'}</aside></div>`;
  $('#backCos').onclick=()=>{ui.cosId=null;renderCos()};
  if($('#fCall'))$('#fCall').onclick=()=>openCo(c.id);
- $('#fEdit').onclick=()=>coSheet(c);$('#fCt').onclick=()=>ctSheet(c);
+ bindWeb($('#vCos'),c);$('#fEdit').onclick=()=>coSheet(c);$('#fCt').onclick=()=>ctSheet(c);
  bindAsk($('#vCos'),c);
 }
 function coSheet(c){
@@ -945,11 +973,11 @@ function coSheet(c){
  <div class="two"><div class="f"><label>Rubro</label><input id="cS" value="${v('sector')}"></div><div class="f"><label>Comuna / ubicación</label><input id="cL" value="${v('location')}"></div></div>
  <div class="f"><label>A qué se dedica</label><textarea id="cD" rows="2">${v('description')}</textarea></div>
  <div class="f"><label>Dolor probable (hipótesis)</label><textarea id="cP" rows="2">${v('pains')}</textarea></div>
- <div class="f"><label>Web</label><input id="cU" value="${v('url')}"></div>
+ <div class="f"><label>Sitio web</label><input id="cU" value="${v('url')}" placeholder="empresa.cl" inputmode="url"></div>
  ${c?'':`<div class="two"><div class="f"><label>Contacto</label><input id="kN"></div><div class="f"><label>Cargo</label><input id="kR"></div></div><div class="two"><div class="f"><label>Teléfono</label><input id="kP" inputmode="tel"></div><div class="f"><label>Correo</label><input id="kE" type="email"></div></div>`}
  <button class="prim" id="cOk">${c?'Guardar cambios':'Crear y dejar en la cola'}</button>`,()=>{$('#cOk').onclick=()=>{
   const name=$('#cN').value.trim();if(!name){$('#cN').focus();return}
-  const patch={name,rut:$('#cR').value.trim(),fleet:$('#cF').value.trim(),sector:$('#cS').value.trim(),location:$('#cL').value.trim(),description:$('#cD').value.trim(),pains:$('#cP').value.trim(),url:$('#cU').value.trim()};
+  const patch={name,rut:$('#cR').value.trim(),fleet:$('#cF').value.trim(),sector:$('#cS').value.trim(),location:$('#cL').value.trim(),description:$('#cD').value.trim(),pains:$('#cP').value.trim(),url:$('#cU').value.trim()};if(patch.url!==(c?.url||''))patch.urlFuente=patch.url?'ingreso manual':'';
   if(c){push({companyId:c.id,patch});toast('Ficha actualizada');close();render();return}
   const dup=db.companies.find(x=>norm(x.name)===norm(name)||(patch.rut&&digits(x.rut)===digits(patch.rut)));
   if(dup){close();toast('Ya existe: '+dup.name);ui.cosId=dup.id;setView('cos');return}
