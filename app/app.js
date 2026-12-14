@@ -271,6 +271,7 @@ const M = {
   bandeja: ["bandeja", "Bandeja", "inbox", "bandeja"], conv: ["conversaciones", "Conversaciones", "chat", "conv"], embudo: ["embudo", "Embudo", "kanban"],
   agenda: ["agenda", "Agenda", "cal"], cot: ["cotizaciones", "Cotizaciones", "doc"], clientes: ["clientes", "Clientes", "users"],
   tareas: ["tareas", "Tareas y postventa", "tasks", "tareas"], vehiculos: ["vehiculos", "Vehículos", "car"], herr: ["herramientas", "Herramientas", "link"],
+  mktc: ["marketing/contenido", "Contenido programado", "cal"], mktk: ["marketing/campanas", "Campañas", "chart"],
   res: ["finanzas", "Resultados", "chart"], flujo: ["flujo", "Flujo de caja", "money"], reg: ["registro", "Registro", "doc"], ayuda: ["ayuda", "Procesos y ayuda", "help"],
 };
 const NAV_LINEA = {
@@ -279,6 +280,7 @@ const NAV_LINEA = {
     ["Grupo", [["dashboard", "Dashboard consolidado", "dash"], M.avisos]],
     ["Líneas de negocio", [["linea/blackgps", "BlackGPS", "dot"], ["linea/carclass", "Carclass", "dot"], ["linea/nom", "NOM", "dot"], ["linea/carwash", "Carwash.hf", "dot"]], "lineas"],
     ["Todo el grupo", [M.bandeja, M.conv, M.agenda, M.tareas, M.clientes]],
+    ["Marketing", [M.mktc, M.mktk]],
     ["Finanzas del grupo", [M.res, M.flujo, M.reg, ["importar", "Importar", "dl"]], "fin"],
     ["Organización", [["equipo", "Equipo y roles", "team"], M.herr]],
     ["Ayuda", [M.ayuda]],
@@ -288,6 +290,7 @@ const NAV_LINEA = {
     ["Prospección", [["llamar", "CallHub · Llamar", "phone"], M.bandeja, ["embudo", "Embudo B2B", "kanban"], M.agenda, M.conv]],
     ["Propuestas", [["cotizador-black", "Cotizador BlackGPS", "doc"], ["cotizaciones", "Cotizaciones", "doc"]]],
     ["Cartera", [["clientes", "Clientes y flota", "users"], ["bgps/clientes", "Clientes y contratos", "doc"], ["bgps/equipos", "Equipos e IMEI", "monitor"], ["bgps/stock", "Stock y saldos", "tasks"], M.tareas, ["bgps/libro", "Libro BlackGPS", "help"]]],
+    ["Marketing", [M.mktc, M.mktk]],
     ["Gestión BlackGPS", [["bgps/panel", "Dashboard gerencial", "chart"], ["bgps/facturacion", "Facturación mensual", "doc"], ["bgps/cobranza", "Cobranza", "money"]], "fin"],
     ["Finanzas BlackGPS", [M.res, ["flujo", "Cobranza y pagos", "money"], M.reg], "fin"],
     ["Ayuda", [M.ayuda]],
@@ -296,6 +299,7 @@ const NAV_LINEA = {
     ["Carclass", [M.dash, M.avisos]],
     ["Comercial", [M.conv, M.bandeja, M.embudo, ["cotizaciones", "Cotizaciones PPF", "doc"], M.agenda]],
     ["Clientes y trabajos", [M.clientes, ["vehiculos", "Autos de clientes", "car"], M.tareas, ["herramientas", "Cotizador y herramientas", "link"]]],
+    ["Marketing", [M.mktc, M.mktk]],
     ["Finanzas Carclass", [M.res, ["flujo", "Cobros y pagos", "money"], M.reg], "fin"],
     ["Ayuda", [M.ayuda]],
   ],
@@ -303,6 +307,7 @@ const NAV_LINEA = {
     ["NOM", [M.dash, M.avisos]],
     ["Consignación", [M.conv, M.bandeja, ["embudo", "Consignantes y compradores", "kanban"], ["tasaciones", "Tasaciones", "car"], M.agenda]],
     ["Stock y clientes", [["vehiculos", "Stock de vehículos", "car"], M.clientes, M.tareas, ["herramientas", "Inspección IPC", "link"]]],
+    ["Marketing", [M.mktc, M.mktk]],
     ["Finanzas NOM", [M.res, ["flujo", "Cobros y pagos", "money"], M.reg], "fin"],
     ["Ayuda", [M.ayuda]],
   ],
@@ -310,6 +315,7 @@ const NAV_LINEA = {
     ["Carwash.hf", [M.dash, M.avisos]],
     ["Atención", [M.conv, M.bandeja, M.agenda, M.cot, M.embudo]],
     ["Clientes", [M.clientes, M.tareas]],
+    ["Marketing", [M.mktc, M.mktk]],
     ["Finanzas Carwash.hf", [M.res, ["flujo", "Caja de Carwash.hf", "money"], M.reg], "fin"],
     ["Ayuda", [M.ayuda]],
   ],
@@ -3078,7 +3084,7 @@ async function render() {
   window.scrollTo(0, 0);
   // quien no es dueño (o la vista previa) solo entra a los módulos del menú de su línea, más fichas y documentos
   if (ME.rol !== "dueno" && !["cliente", "cot", "tasacion", "dashboard"].includes(r) && !navHTML().includes(`data-r="${r}"`) && !navHTML().includes(`data-r="${r}/${a1}"`)) { location.hash = "#/dashboard"; return; }
-  const R = { llamar: () => { location.href = "/llamar/"; }, "cotizador-black": () => { location.href = "/cotizador-black/" + (params.get("op") ? "?op=" + encodeURIComponent(params.get("op")) : ""); }, bgps: () => viewBgps(a1 || "panel", params), director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
+  const R = { llamar: () => { location.href = "/llamar/"; }, "cotizador-black": () => { location.href = "/cotizador-black/" + (params.get("op") ? "?op=" + encodeURIComponent(params.get("op")) : ""); }, bgps: () => viewBgps(a1 || "panel", params), marketing: () => viewMarketing(a1 || "contenido", params), director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
     finanzas: () => viewFinanzas(params), flujo: () => viewFlujo(params), registro: () => viewRegistro(params), importar: viewImportar, equipo: viewEquipo, ayuda: () => viewAyuda(params) };
@@ -3086,7 +3092,7 @@ async function render() {
 }
 window.addEventListener("hashchange", () => (ME || /^#\/[ct]\//.test(location.hash)) && render());
 // Puente para módulos fuera de este archivo (director.js): solo lo necesario, la seguridad sigue en la base
-window.CORE = { get ME() { return ME; }, sb, SB_URL, SB_KEY, rpc, ico, esc, toast, setActive, empty, cargarAvisos: () => cargarAvisos() };
+window.CORE = { get ME() { return ME; }, get UNI() { return UNI; }, sb, SB_URL, SB_KEY, rpc, ico, esc, toast, setActive, empty, cargarAvisos: () => cargarAvisos() };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ME) cargarAvisos(); });
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") ME = null; if (ev === "PASSWORD_RECOVERY") recoverPassword(); });
 function recoverPassword() {
