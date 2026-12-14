@@ -453,6 +453,7 @@ function rank(c,d){
   if(c.status==='No respondió')s+=10-tries(c)*5;
  }else{
   s+=50;
+  if((c.tags||[]).includes('lead-entrante'))s+=200;
   if(c.priority==='Alta')s+=10;
   if(c.pains||c.question)s+=10;
   if(/^(clay|frio)/.test(c.bucket||''))s+=8;
@@ -466,7 +467,7 @@ function buildQueue(){
  const d=today();
  const saved=(db.queues||{})[d];
  let ids;
- if(saved&&saved.length){ids=saved.filter(id=>{const c=co(id);return c&&eligible(c)});if(ids.length<META_CALLS){const extra=db.companies.filter(c=>eligible(c)&&!ids.includes(c.id)).sort((a,b)=>rank(b,d)-rank(a,d)).slice(0,META_CALLS-ids.length).map(c=>c.id);ids=ids.concat(extra)}}
+ if(saved&&saved.length){ids=saved.filter(id=>{const c=co(id);return c&&eligible(c)});const nuevos=db.companies.filter(c=>(c.tags||[]).includes('lead-entrante')&&!touched(c)&&eligible(c)&&!ids.includes(c.id)).map(c=>c.id);ids=nuevos.concat(ids);if(ids.length<META_CALLS){const extra=db.companies.filter(c=>eligible(c)&&!ids.includes(c.id)).sort((a,b)=>rank(b,d)-rank(a,d)).slice(0,META_CALLS-ids.length).map(c=>c.id);ids=ids.concat(extra)}}
  else{ids=db.companies.filter(eligible).sort((a,b)=>rank(b,d)-rank(a,d)).slice(0,META_CALLS+10).map(c=>c.id)}
  const done=new Set(db.calls.filter(k=>k.date===d).map(k=>k.companyId));
  ui.queue=ids.filter(id=>!done.has(id));
@@ -735,6 +736,12 @@ function renderCall(){
 /* ---------- Registrar resultado ---------- */
 const MAP={nc:'No respondió',later:'Seguimiento',int:'Interesado',meet:'Reunión agendada',no:'Sin interés',bad:'Número incorrecto',mail:'Contacto indirecto',del:'Descartado',win:'Cierre acordado'};
 function curCo(){const id=ui.current||ui.queue[ui.idx];return id&&co(id)}
+/* CallHub → ficha del lead en Core: bitácora, próxima acción y etapa (core_v111, app_bgps_callhub_gestion) */
+function syncCore(c,call,kind,extra){
+ if(kind==='win')return; // el cierre ya mueve la oportunidad a Onboarding (app_mover_etapa)
+ coreRpc('app_bgps_callhub_gestion',{p:{oportunidad_id:c.coreOppId,call_id:call.id,kind,resultado:call.status,canal:call.channel||'llamada',interlocutor:call.interlocutor||'',nota:call.notes||'',motivo:(extra&&extra.reason)||'',proxima_accion:call.nextAction||'',proxima_fecha:call.nextDate||'',hora:call.nextTime||''}})
+  .catch(()=>{toast('No pude anotarlo en Core. El agente lo sincroniza en la próxima pasada.');const x=co(c.id);push({companyId:c.id,patch:{tags:[...new Set([...((x&&x.tags)||[]),'core-pendiente'])]}})});
+}
 function record(kind,extra={}){
  const c=curCo();if(!c)return;const d=today();const ct=phones(c)[0]||{};
  const note=$('#note').value.trim();
@@ -751,13 +758,14 @@ function record(kind,extra={}){
  const call={id:'call-'+Date.now()+'-'+Math.floor(Math.random()*1000),companyId:c.id,date:d,status,interlocutor:extra.who||'',phone:ct.phone||'',notes:[note,extra.detail].filter(Boolean).join(' · '),reason,nextAction:extra.nextAction||(kind==='nc'?(t+1>=MAX_TRIES?'Nutrición: retomar en 60 días':'Reintentar llamada + WhatsApp'):kind==='int'?'Enviar información y pedir reunión':kind==='later'?'Llamar en la fecha acordada':''),nextDate:(kind==='no'||kind==='del')?'':nextDate,source:kind==='del'?'BlackGPS Llamar · descarte':'BlackGPS Llamar',createdAt:new Date().toISOString()};
  const before={cierre:c.cierre||null,status:c.status,lastCallDate:c.lastCallDate,nextDate:c.nextDate,notes:c.notes,stage:c.stage,readiness:c.readiness,tags:c.tags||[],bucket:c.bucket||'',nextTime:c.nextTime||''};
  if(kind==='del')call.coreSynced=true;
- if(kind==='win'&&c.coreOppId)call.coreSynced=true;
+ if(c.coreOppId)call.coreSynced=true;
  call.nextTime=(kind==='no'||kind==='bad'||kind==='del')?'':(extra.time||'');
  Object.assign(patch,{status,lastCallDate:d,nextDate:call.nextDate,nextTime:call.nextTime});
  if(call.notes)patch.notes=call.notes;
  const op={companyId:c.id,call,patch};
  if(extra.who&&extra.saveWho)op.contact={name:extra.who,role:'Atendió llamada (cargo por confirmar)',phone:ct.phone||'',email:'',confirmed:true};
  push(op);
+ if(c.coreOppId)syncCore(c,call,kind,extra);
  if(kind==='win'&&c.coreOppId){coreRpc('app_mover_etapa',{p:{oportunidad_id:c.coreOppId,etapa:'onboarding',estado:'abierta',proxima_accion:call.nextAction,proxima_fecha:call.nextDate||nextBiz(d,1)}}).then(()=>toast('Core: '+c.name+' pasó a Onboarding')).catch(()=>{toast('No pude actualizar Core. El agente lo sincroniza en la próxima pasada.');push({companyId:c.id,patch:{tags:[...new Set([...(co(c.id).tags||[]),'core-pendiente'])]}})})}
  if(call.nextTime||before.nextTime){setTimeout(()=>aviso(c,call.nextDate,call.nextTime,note),2500)}
  ui.last={companyId:c.id,callId:call.id,before};
@@ -952,7 +960,7 @@ function renderFicha(c){
   <h1 class="name">${E(c.name)}</h1>
   <div class="meta">${E([c.razonSocial&&c.razonSocial!==c.name?c.razonSocial:'',c.rut?'RUT '+c.rut:'',c.sector,c.location||c.comuna].filter(Boolean).join(' · '))}</div>
   ${webBar(c)}
-  <div>${c.status?`<span class="tag ${AVANCE.includes(c.status)?'w':''}">${E(c.status)}</span>`:''}${c.fleet&&!/confirmar/i.test(c.fleet)?`<span class="tag">Flota: ${E(c.fleet)}</span>`:''}${c.nextDate?`<span class="tag">Próximo: ${E(human(c.nextDate))}${c.nextTime?' '+E(c.nextTime):''}</span>`:''}${c.coreOppId?'<span class="tag">En Core</span>':''}</div>
+  <div>${c.status?`<span class="tag ${AVANCE.includes(c.status)?'w':''}">${E(c.status)}</span>`:''}${c.fleet&&!/confirmar/i.test(c.fleet)?`<span class="tag">Flota: ${E(c.fleet)}</span>`:''}${c.nextDate?`<span class="tag">Próximo: ${E(human(c.nextDate))}${c.nextTime?' '+E(c.nextTime):''}</span>`:''}${(c.tags||[]).includes('lead-entrante')?'<span class="tag w">Lead entrante</span>':''}${c.coreOppId?'<span class="tag" title="Cada llamada y seguimiento se anota en la ficha del lead en Core">Conectado a Core</span>':''}</div>
   <div class="acts" style="margin-top:14px">${phones(c).length?`<button class="prim amb" id="fCall" style="width:auto">Llamar ahora</button>`:''}<a class="prim" href="${E(cotLink(c))}" style="width:auto;text-decoration:none">Cotizar</a><button class="chip" id="fEdit">Editar ficha</button><button class="chip" id="fCt">+ Contacto</button></div>
   <div class="sect" style="font-size:16px">Contactos (${ct.length})</div>
   <div class="why" style="margin-top:0;border-top:0;padding-top:0">${ct.map(x=>`<div><b>${E(x.name||'Contacto')}</b>${E([x.role,x.phone,x.email].filter(Boolean).join(' · '))}${x.phone&&digits(x.phone).length>=8?` · <a href="tel:${E(digits(x.phone).replace(/^56/,'+56'))}">llamar</a>`:''}</div>`).join('')||'<div class="meta">Sin contactos.</div>'}</div>
@@ -1104,7 +1112,7 @@ document.addEventListener('keydown',e=>{
 });
 setInterval(async()=>{ // si un agente o CallHub cambió la base, la traigo cuando estoy quieto
  if(!db||pending.length||saving||$('#sheet').innerHTML)return;
- try{const row=await api('/rest/v1/callhub_workspaces?select=version&owner_id=eq.'+session.user.id);if(row[0]&&+row[0].version>version){const r=await fetchRow();db=r.payload;version=+r.version;const keep=ui.queue[ui.idx];const cur=ui.current;buildQueue();if(keep&&ui.queue.includes(keep))ui.idx=ui.queue.indexOf(keep);ui.current=cur;setSync('Actualizado · v'+version);if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))render()}}catch{}
+ try{const row=await api('/rest/v1/callhub_workspaces?select=version&owner_id=eq.'+session.user.id);if(row[0]&&+row[0].version>version){const r=await fetchRow();const antes=new Set(db.companies.map(x=>x.id));db=r.payload;const nuevos=db.companies.filter(x=>!antes.has(x.id)&&(x.tags||[]).includes('lead-entrante'));if(nuevos.length)setTimeout(()=>toast('Lead nuevo en tu cola: '+nuevos.map(x=>x.name).join(', ')),300);version=+r.version;const keep=ui.queue[ui.idx];const cur=ui.current;buildQueue();if(keep&&ui.queue.includes(keep))ui.idx=ui.queue.indexOf(keep);ui.current=cur;setSync('Actualizado · v'+version);if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))render()}}catch{}
 },reqCount&&db&&reqCount()?20000:60000);
 
 /* ---------- Arranque ---------- */
@@ -1115,7 +1123,10 @@ async function boot(){
   try{pending=JSON.parse(localStorage.getItem(LS_PEND)||'[]')}catch{pending=[]}
   pending.forEach(o=>applyOp(db,o));
   setSync(pending.length?'Recuperando '+pending.length+' cambio(s)…':'Sincronizado · v'+version);
-  buildQueue();render();if(pending.length)save();
+  buildQueue();
+  const qop=new URLSearchParams(location.search).get('op');
+  if(qop){const f=db.companies.find(x=>x.coreOppId===qop);if(f){ui.cosId=f.id;ui.view='cos'}else setTimeout(()=>toast('Ese lead aún no está en CallHub. Llega solo en unos segundos; recarga si no aparece.'),300)}
+  render();if(pending.length)save();
  }catch(err){setSync(err.message,true);$('#vCall').innerHTML='<div class="empty"><h2>No pude cargar la base</h2><p>'+E(err.message)+'</p><button class="sec" style="max-width:220px" onclick="location.reload()">Reintentar</button></div>';$('#resBar').classList.add('hidden')}
 }
 try{session=JSON.parse(localStorage.getItem(LS_AUTH)||'null')}catch{}
