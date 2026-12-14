@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.21.2";
+const VERSION = "2.22.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -286,7 +286,8 @@ const NAV_LINEA = {
   blackgps: [
     ["BlackGPS", [M.dash, M.avisos]],
     ["Prospección", [["llamar", "Llamar BlackGPS", "phone"], M.bandeja, ["embudo", "Embudo B2B", "kanban"], M.agenda, M.conv]],
-    ["Cartera", [["clientes", "Clientes y flota", "users"], M.tareas]],
+    ["Cartera", [["clientes", "Clientes y flota", "users"], ["bgps/clientes", "Clientes y contratos", "doc"], ["bgps/equipos", "Equipos e IMEI", "monitor"], ["bgps/stock", "Stock y saldos", "tasks"], M.tareas, ["bgps/libro", "Libro BlackGPS", "help"]]],
+    ["Gestión BlackGPS", [["bgps/panel", "Dashboard gerencial", "chart"], ["bgps/facturacion", "Facturación mensual", "doc"], ["bgps/cobranza", "Cobranza", "money"]], "fin"],
     ["Finanzas BlackGPS", [M.res, ["flujo", "Cobranza y pagos", "money"], M.reg], "fin"],
     ["Ayuda", [M.ayuda]],
   ],
@@ -3075,8 +3076,8 @@ async function render() {
   const params = new URLSearchParams(qs || "");
   window.scrollTo(0, 0);
   // quien no es dueño (o la vista previa) solo entra a los módulos del menú de su línea, más fichas y documentos
-  if (ME.rol !== "dueno" && !["cliente", "cot", "tasacion", "dashboard"].includes(r) && !navHTML().includes(`data-r="${r}"`)) { location.hash = "#/dashboard"; return; }
-  const R = { llamar: () => { location.href = "/llamar/"; }, director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
+  if (ME.rol !== "dueno" && !["cliente", "cot", "tasacion", "dashboard"].includes(r) && !navHTML().includes(`data-r="${r}"`) && !navHTML().includes(`data-r="${r}/${a1}"`)) { location.hash = "#/dashboard"; return; }
+  const R = { llamar: () => { location.href = "/llamar/"; }, bgps: () => viewBgps(a1 || "panel", params), director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
     finanzas: () => viewFinanzas(params), flujo: () => viewFlujo(params), registro: () => viewRegistro(params), importar: viewImportar, equipo: viewEquipo, ayuda: () => viewAyuda(params) };

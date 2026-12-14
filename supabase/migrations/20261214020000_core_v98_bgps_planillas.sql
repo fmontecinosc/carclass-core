@@ -213,19 +213,3 @@ end $$;
 revoke all on function public.app_bgps(text, text) from public, anon;
 grant execute on function public.app_bgps(text, text) to authenticated;
 
--- ---------- registro de la clave del Apps Script ----------
--- El script genera su propia clave (queda en las propiedades del script, nadie la ve) y registra solo el hash,
--- y únicamente mientras la ventana de registro esté abierta (la abre el dueño: bgps.config 'registro_hasta').
-create or replace function public.bgps_registrar(p_hash text)
-returns jsonb language plpgsql security definer set search_path to '' as $$
-begin
-  if p_hash !~ '^[0-9a-f]{64}$' then raise exception 'Hash inválido'; end if;
-  if coalesce((select valor::timestamptz from bgps.config where clave = 'registro_hasta'), '-infinity') < now() then
-    raise exception 'Registro cerrado: pide a Core que abra la ventana de registro';
-  end if;
-  insert into bgps.config (clave, valor) values ('sync_hash', p_hash) on conflict (clave) do update set valor = excluded.valor, actualizado_en = now();
-  delete from bgps.config where clave = 'registro_hasta';
-  return jsonb_build_object('ok', true);
-end $$;
-revoke all on function public.bgps_registrar(text) from public;
-grant execute on function public.bgps_registrar(text) to anon, authenticated;
