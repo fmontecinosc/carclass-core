@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.21.2";
+const VERSION = "2.22.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -285,7 +285,8 @@ const NAV_LINEA = {
   ],
   blackgps: [
     ["BlackGPS", [M.dash, M.avisos]],
-    ["Prospección", [["llamar", "Llamar BlackGPS", "phone"], M.bandeja, ["embudo", "Embudo B2B", "kanban"], M.agenda, M.conv]],
+    ["Prospección", [["llamar", "CallHub · Llamar", "phone"], M.bandeja, ["embudo", "Embudo B2B", "kanban"], M.agenda, M.conv]],
+    ["Propuestas", [["cotizador-black", "Cotizador BlackGPS", "doc"], ["cotizaciones", "Cotizaciones", "doc"]]],
     ["Cartera", [["clientes", "Clientes y flota", "users"], M.tareas]],
     ["Finanzas BlackGPS", [M.res, ["flujo", "Cobranza y pagos", "money"], M.reg], "fin"],
     ["Ayuda", [M.ayuda]],
@@ -1577,16 +1578,16 @@ async function viewCotizaciones() {
   setActive("cotizaciones");
   const P = $("#page");
   P.innerHTML = `<div class="page-head"><div><h1>Cotizaciones</h1><p>Del catálogo vigente, con banda de precio, PDF y link público. Cuando el cliente abre el link, la cotización pasa a «vista» y te avisamos.</p></div>
-    <div class="actions"><a class="btn" href="${TOOLS.cotizador}" target="_blank" rel="noopener">${ico("link", 15)} Cotizador clásico</a><button class="btn primary" id="q-new">${ico("plus", 16)} Nueva cotización</button></div></div><div id="ql">${loading(4)}</div>`;
-  $("#q-new").onclick = () => modalNuevaCotizacion();
+    <div class="actions">${UNI === "blackgps" ? `<a class="btn primary" href="/cotizador-black/">${ico("plus", 16)} Cotizador BlackGPS</a>` : `${!UNI ? `<a class="btn" href="/cotizador-black/">${ico("doc", 15)} Cotizador BlackGPS</a>` : ""}<a class="btn" href="${TOOLS.cotizador}" target="_blank" rel="noopener">${ico("link", 15)} Cotizador clásico</a><button class="btn primary" id="q-new">${ico("plus", 16)} Nueva cotización</button>`}</div></div><div id="ql">${loading(4)}</div>`;
+  if ($("#q-new")) $("#q-new").onclick = () => modalNuevaCotizacion();
   try {
     const q = (await rpc("app_cotizaciones")).filter((x) => enLinea(x.unidad));
     $("#ql").innerHTML = `<section class="card">${q.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Unidad</th><th class="num">Total</th><th>Válida hasta</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${q.map((x) => `<tr class="click" data-id="${x.id}" data-emp="${x.empresa_id || ""}" data-v2="${x.oportunidad_id ? 1 : ""}"><td class="name">${esc(x.numero || "—")}</td><td>${fecha(x.fecha)}</td><td>${esc(x.cliente || "—")}</td><td>${unidadPill(x.unidad)}</td><td class="num">${clp(x.total)}</td><td>${fecha(x.vigencia)}</td>
+      ${q.map((x) => `<tr class="click" data-id="${x.id}" data-emp="${x.empresa_id || ""}" data-v2="${x.oportunidad_id ? 1 : ""}" data-bg="${x.unidad === "blackgps" ? 1 : ""}"><td class="name">${esc(x.numero || "—")}</td><td>${fecha(x.fecha)}</td><td>${esc(x.cliente || "—")}</td><td>${unidadPill(x.unidad)}</td><td class="num">${clp(x.total)}</td><td>${fecha(x.vigencia)}</td>
         <td><span class="pill ${COT_EST[x.estado] || ""}">${esc(x.estado)}</span>${x.vista_en ? `<div class="sub">vista ${hace(x.vista_en)}${x.vistas > 1 ? ` · ${x.vistas} veces` : ""}</div>` : ""}</td>
-        <td>${x.oportunidad_id && x.estado !== "borrador" ? `<button class="btn sm" data-link="${x.token}" onclick="event.stopPropagation()">${ico("link", 14)} Link</button>` : ""}</td></tr>`).join("")}
+        <td>${x.unidad === "blackgps" ? `<a class="btn sm" href="/cotizador-black/?id=${x.id}" onclick="event.stopPropagation()">${ico("doc", 14)} Abrir</a>` : x.oportunidad_id && x.estado !== "borrador" ? `<button class="btn sm" data-link="${x.token}" onclick="event.stopPropagation()">${ico("link", 14)} Link</button>` : ""}</td></tr>`).join("")}
       </tbody></table></div>` : empty("doc", "Sin cotizaciones", "Crea una desde aquí o desde la ficha del cliente.")}</section>`;
-    $$("#ql tr[data-id]").forEach((tr) => tr.onclick = () => (location.hash = tr.dataset.v2 ? "#/cot/" + tr.dataset.id : tr.dataset.emp ? "#/cliente/" + tr.dataset.emp : "#/cotizaciones"));
+    $$("#ql tr[data-id]").forEach((tr) => tr.onclick = () => tr.dataset.bg ? (location.href = "/cotizador-black/?id=" + tr.dataset.id) : (location.hash = tr.dataset.v2 ? "#/cot/" + tr.dataset.id : tr.dataset.emp ? "#/cliente/" + tr.dataset.emp : "#/cotizaciones"));
     $$("#ql [data-link]").forEach((b) => b.onclick = async (e) => { e.stopPropagation(); copiar(linkPublico(b.dataset.link), "Link copiado"); });
   } catch (e) { $("#ql").innerHTML = fail(e); }
 }
@@ -2184,7 +2185,7 @@ function oppCard(o) {
     ${abierta ? `<select class="input" style="width:auto;height:32px;font-size:12.5px" data-etapa="${o.id}" data-fecha="${o.proxima_fecha || ""}" aria-label="Etapa">${[...new Set([...et, o.etapa])].map((x) => `<option value="${esc(x)}" ${x === o.etapa ? "selected" : ""}>${esc(etapaTxt(x))}</option>`).join("")}</select>`
       : `<span class="pill ${o.estado === "ganada" ? "ok" : "bad"}">${esc(o.estado)}</span>`}
     ${o.asisma_id ? `<span class="pill gold">Asisma ${esc(o.asisma_id)}</span>` : ""}${o.canal ? `<span class="faint" style="font-size:12px">${esc(CANAL_TXT[o.canal] || o.canal)}${o.campana ? " · " + esc(o.campana) : ""}</span>` : ""}
-    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${abierta && COT_UNIDADES.includes(o.unidad) ? `<button class="btn sm primary" data-cotizar="${o.id}" data-u="${o.unidad}">${ico("doc", 14)} Cotizar</button>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["calificando", "revision_agendada", "revisado"].includes(o.etapa) ? `<a class="btn sm" href="${TOOLS.ipc}" target="_blank" rel="noopener">${ico("link", 14)} Inspección IPC</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" ? `<a class="btn sm primary" href="#/tasaciones?op=${o.id}">${ico("car", 14)} Tasar</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["revisado", "propuesta", "contrato_firmado", "publicado", "negociando"].includes(o.etapa) ? `<button class="btn sm" data-contrato="${o.id}">${ico("doc", 14)} Contrato</button>` : ""}${abierta && o.unidad === "blackgps" && ["reunion_por_agendar", "en_prospeccion"].includes(o.etapa) ? `<button class="btn sm" data-traspaso="${o.id}">Pasar a Asisma</button>` : ""}<button class="btn sm ghost" data-editop="${o.id}">Editar</button>${abierta ? `<button class="btn sm" data-ganar="${o.id}">${ico("trophy", 14)} Ganada</button><button class="btn sm ghost danger" data-perder="${o.id}">Perdida</button>` : ""}${abierta && ["blackgps", "somosb2b"].includes(o.unidad) ? `<button class="btn sm" data-asisma="${o.id}">Ficha Asisma</button>` : ""}</span></div>
+    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${abierta && COT_UNIDADES.includes(o.unidad) ? `<button class="btn sm primary" data-cotizar="${o.id}" data-u="${o.unidad}">${ico("doc", 14)} Cotizar</button>` : ""}${abierta && o.unidad === "blackgps" ? `<a class="btn sm primary" href="/cotizador-black/?op=${o.id}">${ico("doc", 14)} Cotizar</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["calificando", "revision_agendada", "revisado"].includes(o.etapa) ? `<a class="btn sm" href="${TOOLS.ipc}" target="_blank" rel="noopener">${ico("link", 14)} Inspección IPC</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" ? `<a class="btn sm primary" href="#/tasaciones?op=${o.id}">${ico("car", 14)} Tasar</a>` : ""}${abierta && o.unidad === "nom" && o.flujo === "consignante" && ["revisado", "propuesta", "contrato_firmado", "publicado", "negociando"].includes(o.etapa) ? `<button class="btn sm" data-contrato="${o.id}">${ico("doc", 14)} Contrato</button>` : ""}${abierta && o.unidad === "blackgps" && ["reunion_por_agendar", "en_prospeccion"].includes(o.etapa) ? `<button class="btn sm" data-traspaso="${o.id}">Pasar a Asisma</button>` : ""}<button class="btn sm ghost" data-editop="${o.id}">Editar</button>${abierta ? `<button class="btn sm" data-ganar="${o.id}">${ico("trophy", 14)} Ganada</button><button class="btn sm ghost danger" data-perder="${o.id}">Perdida</button>` : ""}${abierta && ["blackgps", "somosb2b"].includes(o.unidad) ? `<button class="btn sm" data-asisma="${o.id}">Ficha Asisma</button>` : ""}</span></div>
     ${idx >= 0 ? `<div class="steps" style="--c:${UNIDADES[o.unidad]?.c}" title="${esc(et.map(etapaTxt).join(" → "))}">${et.map((_, i) => `<i class="${i <= idx && abierta ? "done" : o.estado === "ganada" ? "done" : ""}"></i>`).join("")}</div>` : ""}
     <div class="muted" style="font-size:13px">${abierta ? `${o.proxima_fecha ? `<b style="color:${o.proxima_fecha < hoyISO() ? "var(--bad)" : "var(--fg)"}">${fecha(o.proxima_fecha)}</b> · ` : ""}${esc(o.proxima_accion || "Sin próxima acción definida")}` : esc([mot, o.motivo].filter(Boolean).join(" · "))}${o.monto ? ` · ${clp(o.monto)}` : ""}</div></div>`;
 }
@@ -3076,7 +3077,7 @@ async function render() {
   window.scrollTo(0, 0);
   // quien no es dueño (o la vista previa) solo entra a los módulos del menú de su línea, más fichas y documentos
   if (ME.rol !== "dueno" && !["cliente", "cot", "tasacion", "dashboard"].includes(r) && !navHTML().includes(`data-r="${r}"`)) { location.hash = "#/dashboard"; return; }
-  const R = { llamar: () => { location.href = "/llamar/"; }, director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
+  const R = { llamar: () => { location.href = "/llamar/"; }, "cotizador-black": () => { location.href = "/cotizador-black/" + (params.get("op") ? "?op=" + encodeURIComponent(params.get("op")) : ""); }, director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
     finanzas: () => viewFinanzas(params), flujo: () => viewFlujo(params), registro: () => viewRegistro(params), importar: viewImportar, equipo: viewEquipo, ayuda: () => viewAyuda(params) };
