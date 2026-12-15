@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.24.1";
+const VERSION = "2.24.2";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -820,7 +820,7 @@ function unidadDash(u, L) {
         <p class="faint" style="font-size:12px;margin:6px 0 0">Lavado, detailing y cerámico dejan más margen que pintura y reparación: es la palanca para la meta.</p></div></section></div>` : ""}
     <div class="grid2">${embudoCard("Embudo Carclass", ETAPAS.carclass, C.por_etapa || [], "#/embudo/carclass")}
       <section class="card"><div class="card-h"><h3>Reglas que cuidan el margen</h3></div><div class="card-b" style="display:grid;gap:8px;font-size:13px">
-        <div>${ico("check", 14)} PPF nunca solo: va con cerámico, corrección y láminas.</div><div>${ico("check", 14)} XPEL Ultimate Plus por defecto; Gloss solo como ancla.</div><div>${ico("check", 14)} Pago 50/50: reserva y saldo a la entrega.</div><div>${ico("check", 14)} Seguimiento de cotización a las 48 h y a los 5 días.</div>
+        <div>${ico("check", 14)} PPF nunca solo: va con cerámico, corrección y láminas.</div><div>${ico("check", 14)} XPEL Gloss por defecto; Ultimate Plus como línea superior; máximo 2 opciones.</div><div>${ico("check", 14)} Pago: reserva ${clpTxt((P("carclass.transferencia").pago || {}).reserva_monto || 50000)}, 50% en la recepción y saldo a la entrega.</div><div>${ico("check", 14)} Seguimiento de cotización a las 48 h y a los 5 días.</div>
         <button class="btn primary sm" data-cotnueva style="justify-self:start;margin-top:6px">${ico("doc", 14)} Nueva cotización</button></div></section></div>`;
   }
   if (u === "nom" && L.nom) {
@@ -1384,10 +1384,15 @@ async function viewConversaciones(id) {
       ? modal("Marcar como personal", '<p style="margin:0">Se borran los mensajes guardados en Core y el chat deja de aparecer aquí. En tu WhatsApp no cambia nada.</p>', () => clasificar(b), "Marcar como personal")
       : clasificar(b));
     $$("[data-desc]").forEach((b) => b.onclick = () => modal("Descartar borrador", '<p style="margin:0">El asesor no enviará este borrador. Puedes responder tú o esperar al próximo mensaje del cliente.</p>', async () => { await rpc("app_borrador_descartar", { p_id: b.dataset.desc }); toast("Borrador descartado"); refrescar(); }, "Descartar"));
+    // Un envío a la vez: Enter repetido o doble toque mandaban el mismo mensaje varias veces (14-dic: 4 copias en 3 s)
+    let enviando = false;
     const enviar = async (body, btn, ok) => {
+      if (enviando) return;
+      enviando = true;
       if (btn) btn.disabled = true;
-      try { const r = await waEnviar(body); toast(ok(r)); refrescar(); cargarAvisos(); }
+      try { const r = await waEnviar(body); if (body.conversacion_id && $("#cv-txt")) { $("#cv-txt").value = ""; $("#cv-txt").dispatchEvent(new Event("input")); } enviando = false; toast(ok(r)); refrescar(); cargarAvisos(); }
       catch (e) {
+        enviando = false;
         if (btn) btn.disabled = false;
         if (!e.kapso) return toast(e.message, true);
         // Kapso sin cupo: se ofrece enviar el mismo texto desde el WhatsApp del teléfono
