@@ -159,6 +159,7 @@ const I = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   meet: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c2.8 0 5 2.2 5 5"/>',
   note: '<path d="M5 3h10l4 4v14H5zM14 3v5h5"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
   clip: '<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -1087,9 +1088,9 @@ async function viewNotificaciones() {
     <div class="actions"><button class="btn" id="n-all">${ico("check", 16)} Marcar todo como leído</button></div></div><div id="nl">${loading(5)}</div>`;
   await cargarAvisos();
   const rd = leidos();
-  const tipos = [["Lead nuevo", "activo"], ["Lead sin respuesta a los 5 minutos", "activo"], ["Cliente pide hablar con una persona", "activo"], ["Cotización vista", "activo"], ["Cita en 1 hora (agendada por el asesor)", "activo"]];
+  const tipos = [["Lead nuevo", "activo"], ["Lead sin respuesta a los 5 minutos", "activo"], ["Cliente pide hablar con una persona", "activo"], ["Cotización vista", "activo"], ["Cita en 1 hora (agendada por el asesor)", "activo"], ["Seguimientos con hora, plan del Director y alertas altas (3 días)", "activo"]];
   // solo lo que sigue vivo: lo resuelto desaparece solo; lo ya visto baja a «Ya vistos»
-  const fila = (a) => `<div class="notif-row"><a class="notif ${rd.has(a.id) ? "" : "unread"}" href="${a.href}" data-id="${esc(a.id)}"><span class="ic ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}">${ico(a.icon, 17)}</span><div><div class="t">${esc(a.title)}</div><div class="muted" style="font-size:12.5px">${esc(a.body)}</div><div class="d">${hace(a.at)}</div></div></a>${a.conv ? `<button class="btn sm" data-atendido="${esc(a.conv)}" data-id="${esc(a.id)}" title="Da por atendida la tarea de esta conversación">${ico("check", 14)} Atendido</button>` : ""}</div>`;
+  const fila = (a) => `<div class="notif-row"><a class="notif ${rd.has(a.id) ? "" : "unread"}" href="${a.href}" data-id="${esc(a.id)}"><span class="ic ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}">${ico(a.icon, 17)}</span><div><div class="t">${esc(a.title)}</div><div class="muted" style="font-size:12.5px">${esc(a.body)}</div><div class="d">${hace(a.at)}</div></div></a>${a.conv ? `<button class="btn sm" data-atendido="${esc(a.conv)}" data-id="${esc(a.id)}" title="Da por atendida la tarea de esta conversación">${ico("check", 14)} Atendido</button>` : ""}${/^push:/.test(a.id) && a.body ? `<button class="btn sm" data-copiar="${esc(a.id)}" title="Copia el texto del aviso para pegarlo en WhatsApp o en un correo">${ico("copy", 14)} Copiar</button>` : ""}</div>`;
   const nuevos = AVISOS.filter((a) => !rd.has(a.id)), vistos = AVISOS.filter((a) => rd.has(a.id));
   $("#nl").innerHTML = `<div class="grid-main"><section class="card">${AVISOS.length
       ? `${nuevos.length ? nuevos.map(fila).join("") : `<div class="card-b faint" style="font-size:13px">Nada nuevo por atender.</div>`}
@@ -1105,6 +1106,12 @@ async function viewNotificaciones() {
     b.disabled = true;
     try { const r = await rpc("app_traspaso_atendido", { p_conversacion: b.dataset.atendido }); marcarLeidos([b.dataset.id]); toast(r && r.n ? "Marcado como atendido" : "Ya estaba atendido"); viewNotificaciones(); }
     catch (e) { b.disabled = false; toast(e.message, true); }
+  });
+  // 2.24.3: el texto de un seguimiento se copia listo para pegar (si trae «Texto: …», solo el mensaje al cliente)
+  $$("#nl [data-copiar]").forEach((b) => b.onclick = () => {
+    const a = AVISOS.find((x) => x.id === b.dataset.copiar); if (!a) return;
+    const m = String(a.body).match(/Texto:\s*([\s\S]+)$/);
+    copiar(m ? m[1].trim() : a.body, m ? "Mensaje copiado" : "Aviso copiado"); marcarLeidos([a.id]);
   });
   $("#n-all").onclick = () => { const rd2 = leidos(); marcarLeidos(AVISOS.map((a) => a.id).filter((x) => !rd2.has(x))); viewNotificaciones(); };
   $("#n-act").onclick = activarAvisos;
