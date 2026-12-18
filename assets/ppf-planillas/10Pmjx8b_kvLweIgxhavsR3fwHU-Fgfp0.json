@@ -1,0 +1,19 @@
+{
+ "modelo": "MB A35 2023",
+ "foto": "10Pmjx8b_kvLweIgxhavsR3fwHU-Fgfp0.jpg",
+ "piezas": [
+  ["Capó, guardabarros y espejos (reducido)", 203000, 290000],
+  ["Capó, guardabarros y espejos", 574000, 820000],
+  ["Parachoques frontal", 336000, 480000],
+  ["Focos frontales", 42000, 60000],
+  ["Puertas y guardabarros izquierdo", 735000, 1050000],
+  ["Puertas y guardabarros derecho", 735000, 1050000],
+  ["Pilares B", 28000, 40000],
+  ["Borde de techo y pilares A", 84000, 120000],
+  ["Portalón trasero", 322000, 460000],
+  ["Parachoques trasero", 406000, 580000],
+  ["Faldones laterales", 371000, 530000],
+  ["Kit interior", 56000, 80000],
+  ["Kit de desgaste exterior", 77000, 110000]
+ ]
+}
