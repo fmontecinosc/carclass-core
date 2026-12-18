@@ -3,7 +3,7 @@
 import type Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
 import { HERRAMIENTAS_NOM, NOM_SOLO_LECTURA, crearNom } from "./nom.ts";
-import { pdfPpf, pdfCotizacion, subirDocumento, nombreDoc, modeloCorto, clienteCorto, servicioCorto } from "./documentos.ts";
+import { pdfCotizacion, pdfPpfOficial, extrasPlanilla, subirDocumento, nombreDoc, modeloCorto, clienteCorto, servicioCorto } from "./documentos.ts";
 
 type Sql = ReturnType<typeof postgres>;
 export type Resultado = { ok: boolean; data?: unknown; error?: string };
@@ -94,14 +94,17 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
   },
   {
     name: "enviar_cotizacion_ppf",
-    description: "Arma y envía al cliente el PDF de cotización de PPF de su modelo: kit frontal completo y completo exterior en XPEL Gloss y XPEL Ultimate (Ultimate Plus 8) (precios públicos de la planilla del taller), más Shield y Protection Pack. Solo si consultar_ppf_modelo encontró planilla. El documento se envía solo después de tu mensaje.",
+    description: "Arma y envía al cliente el PDF oficial de cotización PPF de Carclass (formato aprobado por Felipe): foto del auto, datos del cliente, tu recomendación destacada con su motivo, otras alternativas, tabla de kits en XPEL Gloss y Ultimate Plus (kit frontal + cerámico 4 años, kit frontal, kit reducido, PPF Full) y precios por pieza. Solo si consultar_ppf_modelo encontró planilla y ya sabes qué le preocupa al cliente. El documento se envía solo después de tu mensaje.",
     input_schema: {
       type: "object",
       properties: {
         marca: { type: "string" },
         modelo: { type: "string" },
         anio: { type: "integer" },
-        incluir_reducido: { type: "boolean", description: "Solo si el cliente pidió el kit frontal reducido." },
+        version: { type: "string", description: "Versión o carrocería como la dio el cliente (ej. «A250 Sedán AMG Line»), para la ficha del PDF." },
+        recomendado: { type: "string", enum: ["frontal_ceramico", "frontal", "full", "reducido"], description: "La opción que recomiendas según lo que dijo el cliente. Por defecto, frontal_ceramico." },
+        motivo: { type: "string", description: "Una o dos frases para el cuadro «Recomendado», en segunda persona y conectadas con lo que le preocupa al cliente (ej. «Para mantenerlo como nuevo: …»)." },
+        incluir_reducido: { type: "boolean", description: "Obsoleto: el kit reducido siempre va en la tabla." },
       },
       required: ["marca", "modelo"],
       additionalProperties: false,
@@ -334,7 +337,8 @@ export async function guardarCotizacion(sql: Sql, conv: Conversacion, i: DatosCo
               where id = ${id}::uuid`;
   } else {
     const yymm = hoy.slice(2, 7).replace("-", "");
-    const n = await sql`select count(*)::int + 1 n from crm.cotizaciones where unidad = 'carclass' and date_trunc('month', fecha) = date_trunc('month', ${hoy}::date)`;
+    // El mayor número del mes + 1 (contar filas repetía números: CC-2612-005 a 007 existen solo como PDF)
+    const n = await sql`select coalesce(max(substring(numero from '^CC-[0-9]{4}-([0-9]{3})')::int), 0) + 1 n from crm.cotizaciones where numero like ${`CC-${yymm}-%`}`;
     numero = `CC-${yymm}-${String(n[0].n).padStart(3, "0")}`;
     const r = await sql`
       insert into crm.cotizaciones (oportunidad_id, empresa_id, unidad, numero, fecha, vigencia, items, total, neto, estado, token, creado_por, notas, enviada_en)
@@ -506,6 +510,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         data: {
           encontrado: true,
           modelo_planilla: elegido[0].modelo,
+          planilla_id: elegido[0].drive_file_id,
           otros_modelos_parecidos: candidatos.length > 1 ? candidatos.filter((c) => c !== elegido).map((c) => c[0].modelo).slice(0, 4) : [],
           moneda: "CLP con IVA, instalación incluida",
           xpel_gloss: { kit_frontal_reducido: kit("gloss", "kit_frontal_reducido"), kit_frontal_5_piezas: kit5g, completo_exterior_wpf: kit("gloss", "completo_wpf") },
@@ -521,24 +526,51 @@ export function crearEjecutor(o: OpcionesEjecutor) {
     },
 
     async enviar_cotizacion_ppf(i) {
+      // Formato oficial (Felipe 11-dic-2026): el de la cotización de Manuel Mondaca (pdfPpfOficial en documentos.ts)
       const r: any = await impl.consultar_ppf_modelo(i);
       const d = r?.data;
       if (!d?.encontrado) return { ok: false, error: "No hay planilla de este modelo: da el valor estimado de consultar_ppf_modelo en el texto, sin PDF." };
       const g = d.xpel_gloss, u = d.xpel_ultimate_o_stealth_solo_si_lo_pide;
-      const filas = [
-        ...(i.incluir_reducido ? [{ nombre: "Kit frontal reducido", detalle: "Parachoques delantero y focos, con capó y guardabarros parciales.", gloss: g.kit_frontal_reducido, ultimate: u.kit_frontal_reducido }] : []),
-        { nombre: "Kit frontal completo", detalle: "Capó, guardabarros, espejos, parachoques y focos delanteros.", gloss: g.kit_frontal_5_piezas, ultimate: u.kit_frontal_5_piezas },
-        { nombre: "Completo exterior", detalle: "Todas las piezas pintadas del auto.", gloss: g.completo_exterior_wpf, ultimate: u.completo_exterior_wpf },
-      ].filter((f) => f.gloss || f.ultimate);
-      const pq = d.paquetes;
-      const paquetes = pq ? [
-        { nombre: "Carclass Shield", detalle: "Kit frontal completo + sellado cerámico 4 años con corrección de pintura e informe técnico.", precio: pq.carclass_shield },
-        { nombre: "Carclass Protection Pack", detalle: "Shield + láminas de seguridad 4 micras, en una sola visita.", precio: pq.carclass_protection_pack_laminas_4_micras },
-      ] : [];
-      const vehiculo = [i.marca, i.modelo, i.anio].filter(Boolean).join(" ");
+      const cat = await sql`select codigo, precio from crm.catalogo where activo and unidad = 'carclass' and codigo = 'ceramico_4'`;
+      const cer4 = Number(cat[0]?.precio ?? 450000);
+      const k5g = Number(g.kit_frontal_5_piezas) || null, k5u = Number(u.kit_frontal_5_piezas) || null;
+      // Regla 11-dic: un completo Gloss menor a 1,25× el kit frontal es una planilla incompleta: el Full queda «a confirmar»
+      const fullOk = !!(g.completo_exterior_wpf && k5g && g.completo_exterior_wpf >= 1.25 * k5g);
+      let rec: string = i.recomendado ?? "frontal_ceramico";
+      if (rec === "full" && !fullOk) return { ok: false, error: "El PPF Full de esta planilla no es confiable (casi igual al kit frontal).", instruccion: "No envíes PDF: di que confirmas el valor del PPF completo con el taller y traspasa a Felipe." };
+      if (!k5g) rec = fullOk ? "full" : rec;
+      const combo = { g: k5g ? redondearMil((k5g + cer4) * 0.95) : null, u: k5u ? redondearMil((k5u + cer4) * 0.95) : null };
+      const opciones: Record<string, { nombre: string; corto: string; detalle: string; alt: string; gloss: number | null; ultimate: number | null; motivo: string }> = {
+        frontal_ceramico: { nombre: "PPF kit frontal + cerámico 4 años", corto: "PPF frontal + cerámico 4 años", gloss: combo.g, ultimate: combo.u,
+          detalle: "Kit frontal completo en PPF y sellado cerámico Fusion Plus 4 años con corrección de pintura en el resto del auto. 5% menos que por separado",
+          alt: "Kit frontal en XPEL Gloss y sellado cerámico Fusion Plus 4 años en el resto del auto.",
+          motivo: "Kit frontal completo en XPEL Gloss donde pegan las piedras, y sellado cerámico XPEL Fusion Plus de 4 años con corrección de pintura en el resto del auto." },
+        frontal: { nombre: "Kit frontal completo", corto: "PPF kit frontal completo", gloss: k5g, ultimate: k5u,
+          detalle: "Capó, guardabarros, espejos, parachoques y focos",
+          alt: "Capó, guardabarros, espejos, parachoques y focos en XPEL Gloss, sin cerámico.",
+          motivo: "Protege las zonas que más reciben piedras: capó, guardabarros, espejos, parachoques y focos, en XPEL Gloss." },
+        reducido: { nombre: "Kit frontal reducido", corto: "PPF kit frontal reducido", gloss: Number(g.kit_frontal_reducido) || null, ultimate: Number(u.kit_frontal_reducido) || null,
+          detalle: "Capó y guardabarros reducidos, espejos, parachoques y focos completos",
+          alt: "Capó y guardabarros parciales; espejos, parachoques y focos completos.",
+          motivo: "La opción de entrada: parachoques, focos y espejos completos, con capó y guardabarros parciales." },
+        full: { nombre: "PPF Full · completo exterior", corto: "PPF Full · completo exterior", gloss: fullOk ? Number(g.completo_exterior_wpf) : null, ultimate: fullOk ? Number(u.completo_exterior_wpf) || null : null,
+          detalle: "Todas las piezas pintadas del vehículo",
+          alt: "Todas las piezas pintadas del auto en XPEL Gloss.",
+          motivo: "Toda la pintura cubierta contra piquetes, rayas y desgaste, con garantía XPEL y acta de entrega." },
+      };
+      const elegida = opciones[rec] ?? opciones.frontal_ceramico;
+      const ordenTabla = ["frontal_ceramico", "frontal", "reducido", "full"];
+      const kits = ordenTabla.map((k) => ({ nombre: opciones[k].nombre, detalle: opciones[k].detalle, gloss: opciones[k].gloss, ultimate: opciones[k].ultimate, destacado: k === rec }))
+        .filter((k) => k.gloss || k.ultimate || k.nombre.startsWith("PPF Full"));
+      const clp = (n: number | null) => n ? "$" + Math.round(n).toLocaleString("es-CL").replace(/,/g, ".") : "a confirmar";
+      const alternativas = ["frontal_ceramico", "frontal", "full"].filter((k) => k !== rec).slice(0, 2)
+        .map((k) => ({ nombre: opciones[k].corto, precio: clp(opciones[k].gloss), detalle: opciones[k].alt }));
+
+      const vehiculo = [i.marca, i.version || i.modelo, i.anio].filter(Boolean).join(" ");
       // Un solo PDF por auto y conversación (en el mismo turno o en los últimos 7 días)
       const modeloC = modeloCorto(vehiculo, i.modelo);
-      const archivo = nombreDoc("PPF", modeloC, clienteCorto((conv.ficha?.nombre as string) ?? conv.nombre));
+      const nombreCli = String((conv.ficha?.nombre as string) ?? conv.nombre ?? "").trim();
+      const archivo = nombreDoc("PPF", modeloC, clienteCorto(nombreCli));
       const clave = `PPF ${modeloC}`;
       const enviados: Set<string> = ((conv as any).ppf_enviados ??= new Set<string>());
       const yaEnviado = enviados.has(clave) || (escribir && (await sql`
@@ -548,23 +580,45 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       if (yaEnviado) return { ok: true, data: { ya_enviado: true, instruccion: "Este PDF ya se le envió al cliente: no lo menciones como nuevo ni lo reenvíes." } };
       enviados.add(clave);
       const hoy = partesChile(ahora).fecha, vig = sumarDias(hoy, 7);
-      const larga = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${f}T12:00:00Z`));
-      const resumen = { vehiculo, modelo_planilla: d.modelo_planilla, kit_frontal: { gloss: g.kit_frontal_5_piezas, ultimate: u.kit_frontal_5_piezas }, completo_exterior: { gloss: g.completo_exterior_wpf, ultimate: u.completo_exterior_wpf }, paquetes: pq };
-      if (!escribir) return { ok: true, data: { simulado: true, documento: archivo, resumen, instruccion: "El PDF se envía después de tu mensaje. No repitas en el texto toda la tabla: menciona el kit frontal recomendado y di que en el documento van las dos calidades y los paquetes." } };
-      const numero = `CC-PPF-${hoy.replace(/-/g, "").slice(2)}-${String(Math.floor(Math.random() * 900) + 100)}`;
-      const bytes = await pdfPpf({ numero, fecha: larga(hoy), vigencia: larga(vig), cliente: (conv.ficha?.nombre as string) ?? conv.nombre, vehiculo, filas, paquetes, estimado: false });
+      const larga = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${f}T12:00:00Z`)).toUpperCase();
+      const resumen = { vehiculo, modelo_planilla: d.modelo_planilla, recomendado: { opcion: elegida.corto, gloss: elegida.gloss }, alternativas };
+      const INSTR = `El PDF se envía después de tu mensaje. En el texto da solo tu recomendación (${elegida.corto}, ${clp(elegida.gloss)} con IVA e instalación) y di que en el documento van las otras opciones; no copies la tabla.`;
+      if (!escribir) return { ok: true, data: { simulado: true, documento: archivo, resumen, instruccion: INSTR } };
+
+      const tel = String(conv.telefono_norm ?? "").replace(/\D/g, "");
+      const telFmt = /^569\d{8}$/.test(tel) ? `+56 9 ${tel.slice(3, 7)} ${tel.slice(7)}` : (tel ? `+${tel}` : "");
+      const cliente: [string, string][] = [["Nombre", nombreCli || "—"], ["Vehículo", vehiculo]];
+      if (conv.ficha?.color) cliente.push(["Color", String(conv.ficha.color)]);
+      if (telFmt) cliente.push(["Teléfono", telFmt]);
+      // Si la planilla es de otro modelo o versión que el pedido, el PDF lo dice
+      const planillaN = normModelo(String(d.modelo_planilla)).replace(/\s/g, "");
+      const calza = normModelo(String(i.modelo)).split(" ").filter(Boolean).every((w) => planillaN.includes(w));
+      const notaIzq = calza ? "Precios sujetos a revisión del auto en la recepción."
+        : `Precios según la planilla XPEL de ${d.modelo_planilla}; se confirman al revisar el auto en la recepción.`;
+      // Número correlativo CC-AAMM-NNN (el mayor del mes + 1) y registro en Core
+      const yymm = hoy.slice(2, 7).replace("-", "");
+      const mx = await sql`select coalesce(max(substring(numero from '^CC-[0-9]{4}-([0-9]{3})')::int), 0) + 1 n from crm.cotizaciones where numero like ${`CC-${yymm}-%`}`;
+      const numero = `CC-${yymm}-${String(mx[0].n).padStart(3, "0")}`;
+      const ex = await extrasPlanilla(d.planilla_id);
+      const bytes = await pdfPpfOficial({
+        titulo_pdf: `Cotización PPF ${vehiculo}${nombreCli ? ` · ${nombreCli}` : ""} · Carclass`, numero, fecha: larga(hoy), valida: larga(vig),
+        foto: ex.foto, cliente, recomendado_titulo: `Recomendado: ${elegida.corto} · ${clp(elegida.gloss)}`,
+        recomendado_texto: String(i.motivo ?? "").trim() || elegida.motivo, alternativas, nota_izq: notaIzq, kits, piezas: ex.piezas,
+      });
       const url = await subirDocumento(archivo, bytes);
+      const estado = o.modo === "activo" ? "enviada" : "borrador";
+      await sql`
+        insert into crm.cotizaciones (oportunidad_id, empresa_id, unidad, numero, fecha, vigencia, items, total, neto, estado, pdf_url, token, creado_por, enviada_en)
+        values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'carclass', ${numero}, ${hoy}::date, ${vig}::date,
+                ${sql.json({ v: 2, tipo: "ppf_oficial", auto: vehiculo, cliente: { nombre: nombreCli || null }, planilla: d.modelo_planilla,
+                             recomendado: rec, kits, alternativas, origen: "asesor" } as any)},
+                ${elegida.gloss ?? 0}, ${Math.round((elegida.gloss ?? 0) / 1.19)}, ${estado}, ${url}, ${crypto.randomUUID().replace(/-/g, "")}, ${AUTOR},
+                ${estado === "enviada" ? sql`now()` : null})`;
       if (conv.oportunidad_id) {
         await sql`insert into crm.actividades (oportunidad_id, empresa_id, tipo, resultado, nota, autor)
-                  values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'whatsapp', 'enviado', ${`Cotización PPF ${numero} (${vehiculo}, planilla «${d.modelo_planilla}»): ${url}`}, ${AUTOR})`;
+                  values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'whatsapp', 'enviado', ${`Cotización PPF ${numero} (${vehiculo}, planilla «${d.modelo_planilla}», recomendado ${elegida.corto} ${clp(elegida.gloss)}): ${url}`}, ${AUTOR})`;
       }
-      return {
-        ok: true,
-        data: {
-          documento: { url, nombre: archivo, numero }, resumen,
-          instruccion: "El PDF se envía después de tu mensaje. No repitas en el texto toda la tabla: menciona el kit frontal recomendado y di que en el documento van las dos calidades y los paquetes.",
-        },
-      };
+      return { ok: true, data: { documento: { url, nombre: archivo, numero }, resumen, instruccion: INSTR } };
     },
 
     async consultar_stock_nom(i) {
