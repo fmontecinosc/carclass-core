@@ -455,6 +455,18 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       let filas = afinar(await buscar(palabras), palabras);
       // Sin calce: se prueba sin la marca (las planillas a veces la abrevian)
       if (filas.length === 0 && palabras.length > 1) filas = afinar(await buscar(palabras.slice(1)), palabras.slice(1));
+      // Felipe 18-dic: sin planilla exacta, la de otra carrocería del mismo modelo (ej. la hatchback para un sedán) sirve
+      // como valor aproximado. Se quitan carrocería, puertas y año, y se prueba de nuevo (con y sin marca).
+      let aproximado = false;
+      if (filas.length === 0) {
+        const CARROCERIA = /^(sedan|hatchback|hatch|hb|coupe|sportback|cabrio|cabriolet|convertible|roadster|spyder|spider|touring|suv|puertas|ptas|\d{1}p|\d{1}|\d{4})$/;
+        const base = palabras.map((w) => w.replace(/^([a-z]+)\d$/, (m, a) => (/^(jcw|cooper)$/.test(a) ? a : m))).filter((w) => !CARROCERIA.test(w));
+        if (base.length && base.length < palabras.length) {
+          filas = afinar(await buscar(base), base);
+          if (filas.length === 0 && base.length > 1) filas = afinar(await buscar(base.slice(1)), base.slice(1));
+          aproximado = filas.length > 0;
+        }
+      }
       const cat = await sql`select codigo, precio from crm.catalogo where activo and unidad = 'carclass' and codigo in ('ceramico_4','laminas','laminas_8','ppf_frontal','ppf_frontal_reducido','shield','protection_pack')`;
       const precio = (c: string) => Number(cat.find((x: any) => x.codigo === c)?.precio ?? 0);
       if (filas.length === 0) {
@@ -509,6 +521,8 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         ok: true,
         data: {
           encontrado: true,
+          aproximado,
+          ...(aproximado ? { nota_aproximado: `No hay planilla exacta: estos valores son de ${elegido[0].modelo} (otra carrocería o versión). Dalos como aproximados («aproximadamente»), sujetos a revisión del auto.` } : {}),
           modelo_planilla: elegido[0].modelo,
           planilla_id: elegido[0].drive_file_id,
           otros_modelos_parecidos: candidatos.length > 1 ? candidatos.filter((c) => c !== elegido).map((c) => c[0].modelo).slice(0, 4) : [],
@@ -578,6 +592,24 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           and (texto like ${"[Documento] " + clave + "%"} or texto like ${"[Documento] Cotizacion-PPF-%" + modeloC + "%"})
           and enviado_en > now() - interval '7 days' limit 1`).length > 0);
       if (yaEnviado) return { ok: true, data: { ya_enviado: true, instruccion: "Este PDF ya se le envió al cliente: no lo menciones como nuevo ni lo reenvíes." } };
+      // Felipe 18-dic: la cotización sale SIEMPRE con foto y en el formato oficial. Si la planilla aún no tiene foto
+      // cargada en el repo, no se envía PDF: se da el valor en el texto y se traspasa a Felipe para que la mande él.
+      const ex = await extrasPlanilla(d.planilla_id);
+      if (!ex.foto) {
+        if (escribir) {
+          const titulo = `[PPF] Enviar cotización oficial · ${vehiculo}`;
+          const ya = await sql`select 1 from ops.tareas where titulo = ${titulo} and estado in ('pendiente','en_curso') limit 1`.catch(() => []);
+          if (ya.length === 0) {
+            await sql`select core.api_crear_tarea(${sql.json({
+              titulo, descripcion: `${nombreCli || conv.telefono_norm || "El cliente"} espera la cotización PPF de su ${vehiculo} (planilla «${d.modelo_planilla}», recomendado ${elegida.corto} ${clp(elegida.gloss)}). La planilla no tiene foto cargada: arma el PDF oficial y envíalo tú.`,
+              unidad: "carclass", responsable: "Felipe", vence: partesChile(ahora).fecha, prioridad: "alta",
+              oportunidad_id: conv.oportunidad_id, empresa_id: conv.empresa_id,
+            } as any)}, ${AUTOR})`;
+          }
+        }
+        return { ok: false, error: "Esta planilla aún no tiene la foto cargada: no se envía PDF.",
+          instruccion: `No prometas un PDF automático. Da tu recomendación en el texto (${elegida.corto}, ${clp(elegida.gloss)} con IVA e instalación${d.aproximado ? ", como valor aproximado" : ""}), di que en breve le llega el detalle con todas las opciones y usa traspasar_humano para que Felipe le envíe la cotización.` };
+      }
       enviados.add(clave);
       const hoy = partesChile(ahora).fecha, vig = sumarDias(hoy, 7);
       const larga = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${f}T12:00:00Z`)).toUpperCase();
@@ -593,16 +625,16 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       // Si la planilla es de otro modelo o versión que el pedido, el PDF lo dice
       const planillaN = normModelo(String(d.modelo_planilla)).replace(/\s/g, "");
       const calza = normModelo(String(i.modelo)).split(" ").filter(Boolean).every((w) => planillaN.includes(w));
-      const notaIzq = calza ? "Precios sujetos a revisión del auto en la recepción."
+      const notaIzq = d.aproximado ? `Valores aproximados según la planilla XPEL de ${d.modelo_planilla}; se confirman al revisar el auto en la recepción.`
+        : calza ? "Precios sujetos a revisión del auto en la recepción."
         : `Precios según la planilla XPEL de ${d.modelo_planilla}; se confirman al revisar el auto en la recepción.`;
       // Número correlativo CC-AAMM-NNN (el mayor del mes + 1) y registro en Core
       const yymm = hoy.slice(2, 7).replace("-", "");
       const mx = await sql`select coalesce(max(substring(numero from '^CC-[0-9]{4}-([0-9]{3})')::int), 0) + 1 n from crm.cotizaciones where numero like ${`CC-${yymm}-%`}`;
       const numero = `CC-${yymm}-${String(mx[0].n).padStart(3, "0")}`;
-      const ex = await extrasPlanilla(d.planilla_id);
       const bytes = await pdfPpfOficial({
         titulo_pdf: `Cotización PPF ${vehiculo}${nombreCli ? ` · ${nombreCli}` : ""} · Carclass`, numero, fecha: larga(hoy), valida: larga(vig),
-        foto: ex.foto, cliente, recomendado_titulo: `Recomendado: ${elegida.corto} · ${clp(elegida.gloss)}`,
+        foto: ex.foto, foto_credito: d.aproximado ? `Imagen referencial · ${d.modelo_planilla}` : undefined, cliente, recomendado_titulo: `Recomendado: ${elegida.corto} · ${clp(elegida.gloss)}`,
         recomendado_texto: String(i.motivo ?? "").trim() || elegida.motivo, alternativas, nota_izq: notaIzq, kits, piezas: ex.piezas,
       });
       const url = await subirDocumento(archivo, bytes);
