@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.24.1";
+const VERSION = "2.24.3";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -509,6 +509,8 @@ async function cargarAvisos() {
   if (!ME) return;
   try {
     const [bandeja0, tareas0, cots0, todasConvs0, srv] = await Promise.all([rpc("app_bandeja", { p_tipo: "todas" }), rpc("app_tareas", { p_estado: "pendiente,en_curso" }), rpc("app_cotizaciones").catch(() => []), rpc("app_conversaciones").catch(() => []), rpc("app_avisos_leidos").catch(() => null)]);
+    // 2.24.3 (Felipe 18-dic): lo que Core manda por push (seguimientos con hora, plan y cierre del Director, alertas altas) queda también en la campana
+    const push0 = ME.rol === "dueno" ? await rpc("app_push_recientes").catch(() => []) : [];
     // foco por línea (2.20.0): con una línea elegida, campana, badges y avisos muestran solo lo de esa línea
     const deLinea = (x) => !UNI || (x.unidad ? enLinea(x.unidad) : false);
     const bandeja = bandeja0.filter(deLinea), tareas = tareas0.filter(deLinea), cots = cots0.filter(deLinea), todasConvs = todasConvs0.filter(deLinea);
@@ -542,6 +544,11 @@ async function cargarAvisos() {
     if (tVenc.length) L.push({ id: `tareas-vencidas:${hoy}`, level: "bad", icon: "tasks", title: `${tVenc.length} ${tVenc.length === 1 ? "tarea vencida" : "tareas vencidas"}`, body: tTxt(tVenc), href: "#/tareas", at: hoy + "T08:00:00" });
     if (tHoy.length) L.push({ id: `tareas-hoy:${hoy}`, level: "warn", icon: "tasks", title: `${tHoy.length} ${tHoy.length === 1 ? "tarea para hoy" : "tareas para hoy"}`, body: tTxt(tHoy), href: "#/tareas", at: hoy + "T08:00:01" });
     for (const q of cots.filter((q) => q.vista_en && Date.now() - parseD(q.vista_en) < 14 * 864e5)) L.push({ id: "vista:" + q.id, level: "info", icon: "eye", title: `Cotización vista · ${q.cliente || q.numero}`, body: `${q.numero} · ${clp(q.total)}${q.vistas > 1 ? ` · abierta ${q.vistas} veces` : ""}`, href: "#/cot/" + q.id, at: q.vista_en });
+    const PUSH_TIPO = { seguimiento: ["warn", "clock"], alerta: ["bad", "alert"], director: ["brand", "spark"] };
+    for (const p of (push0 || []).filter((p) => !UNI || !p.unidad || enLinea(p.unidad))) {
+      const [level, icon] = PUSH_TIPO[p.tipo] || PUSH_TIPO.director;
+      L.push({ id: "push:" + p.clave, level, icon, title: p.titulo, body: p.cuerpo || "", href: /^#\/[\w\/?=&.-]*$/.test(p.href || "") ? p.href : "#/", at: p.enviado_en });
+    }
     L.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
     AVISOS = L;
     const rd = leidos(); const unread = L.filter((a) => !rd.has(a.id)).length;
