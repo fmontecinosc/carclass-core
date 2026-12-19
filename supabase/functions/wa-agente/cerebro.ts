@@ -156,6 +156,13 @@ export async function pensar(e: EntradaCerebro): Promise<SalidaCerebro> {
 export function unirTextos(textos: string[]): string {
   const norm = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
   const out: string[] = [];
+  // Notas internas que el modelo a veces escribe antes de una herramienta (19-dic: «Completo 3.5M > 1.25×1.183M, ok.»)
+  // nunca deben llegar al cliente: se descartan los trozos breves con cálculos o comparaciones.
+  const notaInterna = (x: string) => x.length < 160 && (/[×≈]/.test(x) || /\d\s*[<>]=?\s*\d/.test(x) || /^\s*\(?(nota|check|verifico|comprobando)\b/i.test(x));
+  textos = textos.flatMap((t) => {
+    const partes = t.split(/\n\s*\n/).filter((p) => !notaInterna(p.trim()));
+    return partes.length ? [partes.join("\n\n")] : [];
+  });
   textos.forEach((t, i) => {
     const n = norm(t);
     if (!n) return;

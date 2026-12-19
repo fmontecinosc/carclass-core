@@ -31,6 +31,7 @@ export interface OpcionesEjecutor {
 }
 
 const AUTOR = "Agente IA";
+const INSTR_TRASPASO = "Dile al cliente, en el mismo mensaje y en una línea, que Felipe revisa su caso y le escribe por aquí. No prometas plazos («hoy mismo», «en una hora») ni escribas frases como «listo, ya lo dejé en revisión». Termina con una pregunta útil o un siguiente paso.";
 const TZ = "America/Santiago";
 
 // ---------------------------------------------------------------------------------------------
@@ -106,6 +107,7 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
         recomendado: { type: "string", enum: ["frontal_ceramico", "frontal", "full", "reducido"], description: "La opción que recomiendas según lo que dijo el cliente. Por defecto, frontal_ceramico." },
         motivo: { type: "string", description: "Una o dos frases para el cuadro «Recomendado», en segunda persona y conectadas con lo que le preocupa al cliente (ej. «Para mantenerlo como nuevo: …»)." },
         incluir_reducido: { type: "boolean", description: "Obsoleto: el kit reducido siempre va en la tabla." },
+        sin_correo: { type: "boolean", description: "true si el cliente dijo que prefiere no dar correo: la cotización sale solo por WhatsApp." },
       },
       required: ["marca", "modelo"],
       additionalProperties: false,
@@ -151,6 +153,7 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
           },
         },
         notas: { type: "string" },
+        sin_correo: { type: "boolean", description: "true si el cliente dijo que prefiere no dar correo: la cotización sale solo por WhatsApp." },
         requiere_aprobacion: { type: "boolean", description: "true si Felipe pidió aprobar esta cotización antes de enviarla. También queda por aprobar sola si algún ítem no tiene código del catálogo." },
       },
       required: ["items", "cliente_nombre", "vehiculo", "anio"],
@@ -468,6 +471,18 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           aproximado = filas.length > 0;
         }
       }
+      // Felipe 19-dic: equivalencias de carrocería o versión que el nombre no revela (ej. Mercedes A200/A250 = planilla A35, W177).
+      // core.parametros['carclass.ppf_equivalencias'] = [{ "palabras": ["a250"], "planilla": "<drive_id>" }, ...]
+      if (filas.length === 0) {
+        const eq = await parametro(sql, "carclass.ppf_equivalencias").catch(() => null);
+        const lista: any[] = Array.isArray(eq) ? eq : [];
+        const hit = lista.find((e) => Array.isArray(e?.palabras) && e.palabras.length && e.palabras.every((w: string) => palabras.includes(normModelo(String(w)).replace(/\s/g, ""))));
+        if (hit?.planilla) {
+          filas = await sql`select modelo, modelo_norm, fecha_planilla, material, kit, precio_publico, drive_file_id
+                            from crm.ppf_modelos where not es_pieza and drive_file_id = ${hit.planilla}`;
+          aproximado = filas.length > 0;
+        }
+      }
       const cat = await sql`select codigo, precio from crm.catalogo where activo and unidad = 'carclass' and codigo in ('ceramico_4','laminas','laminas_8','ppf_frontal','ppf_frontal_reducido','shield','protection_pack')`;
       const precio = (c: string) => Number(cat.find((x: any) => x.codigo === c)?.precio ?? 0);
       if (filas.length === 0) {
@@ -495,7 +510,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           ok: true,
           data: {
             encontrado: false,
-            instruccion: "No tenemos la planilla de este modelo. Da el kit frontal como valor estimado («aproximadamente» o «desde»), di que confirmas el valor exacto con el taller y le escribes apenas lo tengas, y sigue la conversación (no traspases ni envíes PDF). Ya quedó la tarea para pedir la planilla.",
+            instruccion: "No tenemos la planilla de este modelo ni de uno similar. Da el kit frontal como valor referencial («aproximadamente»), di que Felipe le prepara la cotización formal con el valor exacto y se la envía (no prometas que tú le escribes ni des plazos como «hoy»), pide nombre y correo si faltan y sigue asesorando. No envíes PDF. Ya quedó la tarea para pedir la planilla.",
             estimado: {
               base: med[0]?.n >= 2 ? `mediana de ${med[0].n} planillas de la misma marca` : "valor referencial del catálogo",
               ppf_kit_frontal_gloss: kit5,
@@ -595,13 +610,17 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       if (yaEnviado) return { ok: true, data: { ya_enviado: true, instruccion: "Este PDF ya se le envió al cliente: no lo menciones como nuevo ni lo reenvíes." } };
       // Felipe 19-dic: la cotización va por correo y por WhatsApp. Antes de armarla: nombre y correo del cliente
       // (o su decisión de no darlo, ficha.sin_correo).
+      if (i.sin_correo) {
+        conv.ficha = { ...conv.ficha, sin_correo: true };
+        if (escribir) await sql`update wa.conversaciones set ficha = ficha || '{"sin_correo": true}'::jsonb where id = ${conv.id}::uuid`;
+      }
       const faltaNombre = !nombreCli;
       const faltaCorreo = !correoCliente(conv.ficha) && !conv.ficha?.sin_correo;
       if (faltaNombre || faltaCorreo) {
         return { ok: false, error: `Antes de cotizar falta: ${[faltaNombre && "nombre", faltaCorreo && "correo"].filter(Boolean).join(" y ")} del cliente.`,
           instruccion: "Todavía no envíes la cotización. En un solo mensaje corto pide lo que falta" +
             (faltaCorreo ? ", explicando que es para enviarle la cotización formal por correo y también por aquí" : "") +
-            ". Guárdalo con actualizar_ficha (nombre, email) y vuelve a llamar a esta herramienta. Si el cliente prefiere no dar el correo, guarda actualizar_ficha {sin_correo: true} y sigue: se envía solo por WhatsApp. No lo pidas dos veces." };
+            ". Guárdalo con actualizar_ficha (nombre, email) y vuelve a llamar a esta herramienta. Si el cliente prefiere no dar el correo, vuelve a llamarla con sin_correo: true: se envía solo por WhatsApp. No lo pidas dos veces." };
       }
       // Felipe 18-dic: la cotización sale SIEMPRE con foto y en el formato oficial. Si la planilla aún no tiene foto
       // cargada en el repo, no se envía PDF: se da el valor en el texto y se traspasa a Felipe para que la mande él.
@@ -724,7 +743,8 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       if (!(anio >= 1950 && anio <= 2100)) faltan.push("año");
       // Felipe 19-dic: correo + WhatsApp. Si el cliente no ha dado correo ni dijo que prefiere no darlo, se pide antes.
       if (i.email && correoCliente({ email: i.email })) conv.ficha = { ...conv.ficha, email: i.email };
-      if (!correoCliente(conv.ficha) && !conv.ficha?.sin_correo) faltan.push("correo (para enviarle la cotización formal por correo y también por aquí; si prefiere no darlo, guarda actualizar_ficha {sin_correo: true} y vuelve a llamar)");
+      if (i.sin_correo) conv.ficha = { ...conv.ficha, sin_correo: true };
+      if (!correoCliente(conv.ficha) && !conv.ficha?.sin_correo) faltan.push("correo (para enviarle la cotización formal por correo y también por aquí; si prefiere no darlo, vuelve a llamar con sin_correo: true)");
       if (faltan.length) {
         return { ok: false, error: `Faltan datos para cotizar: ${faltan.join(", ")}.`,
           instruccion: "No envíes la cotización todavía. Pide en un solo mensaje lo que falta (y, si no los tienes, el color y la patente, aclarando que estos son opcionales). No repitas lo que el cliente ya dio." };
@@ -872,7 +892,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
     },
 
     async traspasar_humano(i) {
-      if (!escribir) return { ok: true, data: { simulado: true } };
+      if (!escribir) return { ok: true, data: { simulado: true, instruccion: INSTR_TRASPASO } };
       await sql`select core.api_crear_tarea(${sql.json({
         titulo: `[WhatsApp] ${i.motivo} · ${conv.nombre ?? conv.telefono_norm ?? ""}`,
         descripcion: i.nota, unidad: conv.unidad ?? "grupo", responsable: "Felipe",
@@ -883,7 +903,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         await sql`insert into crm.actividades (oportunidad_id, empresa_id, tipo, resultado, nota, autor)
                   values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'nota', 'traspaso', ${`${i.motivo}: ${i.nota}`}, ${AUTOR})`;
       }
-      return { ok: true, data: { traspasado: true, agente_pausado_horas: 12 } };
+      return { ok: true, data: { traspasado: true, agente_pausado_horas: 12, instruccion: INSTR_TRASPASO } };
     },
 
     async marcar_personal() {
