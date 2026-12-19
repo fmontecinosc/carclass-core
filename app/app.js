@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.24.3";
+const VERSION = "2.24.4";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -1400,31 +1400,40 @@ async function viewConversaciones(id) {
     $$("[data-desc]").forEach((b) => b.onclick = () => modal("Descartar borrador", '<p style="margin:0">El asesor no enviará este borrador. Puedes responder tú o esperar al próximo mensaje del cliente.</p>', async () => { await rpc("app_borrador_descartar", { p_id: b.dataset.desc }); toast("Borrador descartado"); refrescar(); }, "Descartar"));
     const enviar = async (body, btn, ok) => {
       if (btn) btn.disabled = true;
-      try { const r = await waEnviar(body); toast(ok(r)); refrescar(); cargarAvisos(); }
+      try { const r = await waEnviar(body); toast(ok(r)); refrescar(); cargarAvisos(); return true; }
       catch (e) {
         if (btn) btn.disabled = false;
-        if (!e.kapso) return toast(e.message, true);
+        if (!e.kapso) { toast(e.message, true); return false; }
         // Kapso sin cupo: se ofrece enviar el mismo texto desde el WhatsApp del teléfono
         const txt = (body.mensajes || borradorTxt((d.borradores || []).find((x) => x.id === body.borrador_id) || {})).join("\n\n");
         const link = waLink(c.telefono, txt);
         modal("WhatsApp sin cupo en Kapso", `<p style="margin:0 0 10px">El mensaje no salió: Kapso, la conexión de WhatsApp por API, llegó al límite de su plan. Envíalo desde tu WhatsApp; al enviarlo, el asesor queda en pausa en este chat.</p>${link ? `<a class="btn primary" href="${link}" target="_blank" rel="noopener">${ico("chat", 15)} Abrir en mi WhatsApp con el mensaje</a>` : '<p class="faint">Este chat no tiene un teléfono válido.</p>'}`, null);
         cargarModos();
+        return false;
       }
     };
-    $$("[data-env]").forEach((b) => b.onclick = () => enviar({ borrador_id: b.dataset.env }, b, (r) => `Enviado (${r.enviados} mensaje${r.enviados > 1 ? "s" : ""})`));
+    $$("[data-env]").forEach((b) => b.onclick = () => !b.disabled && enviar({ borrador_id: b.dataset.env }, b, (r) => `Enviado (${r.enviados} mensaje${r.enviados > 1 ? "s" : ""})`));
     $$("[data-edit]").forEach((b) => b.onclick = () => {
       const box = b.closest(".borrador"); const bor = (d.borradores || []).find((x) => x.id === b.dataset.edit); const t = borradorTxt(bor);
       $(".bor-txt", box).innerHTML = t.map((x, i) => `<textarea class="input bor-ed" rows="3" aria-label="Mensaje ${i + 1}">${esc(x)}</textarea>`).join("");
       b.outerHTML = `<button class="btn sm primary" data-envedit="${bor.id}">${ico("send", 14)} Enviar editado</button>`;
       $(`[data-env="${bor.id}"]`)?.remove();
-      $(`[data-envedit="${bor.id}"]`).onclick = (ev) => { const m = $$(".bor-ed", box).map((x) => x.value.trim()).filter(Boolean); if (!m.length) return toast("Escribe al menos un mensaje", true); enviar({ borrador_id: bor.id, mensajes: m }, ev.currentTarget, () => "Enviado con tus cambios"); };
+      $(`[data-envedit="${bor.id}"]`).onclick = (ev) => { if (ev.currentTarget.disabled) return; const m = $$(".bor-ed", box).map((x) => x.value.trim()).filter(Boolean); if (!m.length) return toast("Escribe al menos un mensaje", true); enviar({ borrador_id: bor.id, mensajes: m }, ev.currentTarget, () => "Enviado con tus cambios"); };
     });
     if ($("#cv-f")) {
       const txt = $("#cv-txt"), hint = $("#cv-hint");
       const crecer = () => { txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 6 * 22 + 16) + "px"; hint.classList.toggle("on", !!txt.value); };
       txt.oninput = crecer;
       txt.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#cv-f").requestSubmit(); } };
-      $("#cv-f").onsubmit = (e) => { e.preventDefault(); const m = txt.value.trim(); if (!m) return; enviar({ conversacion_id: id, mensajes: [m] }, $("#cv-send"), () => "Mensaje enviado · el asesor queda en pausa 12 h"); };
+      // Un solo envío por mensaje: con Enter repetido o doble clic salían 2 a 4 copias (14-dic y 18-dic)
+      let enviando = false;
+      $("#cv-f").onsubmit = async (e) => {
+        e.preventDefault(); const m = txt.value.trim(); if (!m || enviando) return;
+        enviando = true; txt.value = ""; crecer();
+        const ok = await enviar({ conversacion_id: id, mensajes: [m] }, $("#cv-send"), () => "Mensaje enviado · el asesor queda en pausa 12 h");
+        enviando = false;
+        if (!ok && !txt.value) { txt.value = m; crecer(); }
+      };
     }
   };
   // ---- chat de Felipe con el asesor IA ----
