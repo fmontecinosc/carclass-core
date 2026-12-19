@@ -5,6 +5,7 @@
 // Solo el dueño puede usarlo (JWT de Supabase Auth + core.usuarios.rol = 'dueno').
 import Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
+import { enviarCorreoCotizacion } from "./correo.ts";
 import { guardarCotizacion, moverACotizado, crearEjecutor, type Conversacion } from "./herramientas.ts";
 import { enviarTexto, enviarDocumento, pausa } from "./kapso.ts";
 
@@ -247,6 +248,9 @@ function ejecutor(sql: Sql) {
         const { wamid } = await enviarDocumento(pnid, c.wa_usuario, q.pdf_url, nombreArchivo);
         await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en)
                   values (${wamid}, ${c.id}::uuid, 'saliente_api', 'document', ${`[Documento] ${nombreArchivo} · ${q.pdf_url}`}, now())`;
+        // Felipe 19-dic: también por correo, si el cliente lo dio
+        const correo = await enviarCorreoCotizacion(sql, { conv: { ...c, ficha: { ...(c.ficha ?? {}), ...(q.items?.cliente?.email && !c.ficha?.email ? { email: q.items.cliente.email } : {}) } },
+          doc: { url: q.pdf_url, nombre: nombreArchivo, numero: q.numero }, vehiculo: q.items?.auto ?? undefined, autor: "Felipe (instrucciones al asesor)" });
         await sql`update crm.cotizaciones set estado = 'enviada', enviada_en = now(),
                     items = items || ${sql.json({ aprobacion: "aprobada", aprobada_en: new Date().toISOString() } as any)} where id = ${q.id}::uuid`;
         await sql`update wa.conversaciones set ultima_salida = now() where id = ${c.id}::uuid`;
@@ -254,7 +258,8 @@ function ejecutor(sql: Sql) {
           await moverACotizado(sql, q.oportunidad_id, q.numero, Number(q.total), "Felipe (instrucciones al asesor)");
           await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: q.oportunidad_id, tipo: "whatsapp", resultado: "enviado", nota: `Cotización ${q.numero} aprobada por Felipe y enviada en PDF. ${texto}` } as any)}, 'Agente IA')`;
         }
-        return { ok: true, data: { enviada: q.numero, cliente: c.ficha?.nombre ?? c.nombre, documento: nombreArchivo } };
+        return { ok: true, data: { enviada: q.numero, cliente: c.ficha?.nombre ?? c.nombre, documento: nombreArchivo,
+          correo: correo.estado === "enviado" ? "enviado al correo del cliente" : correo.estado === "tarea" ? "correo listo en una tarea para que Felipe lo envíe" : correo.estado === "sin_correo" ? "el cliente no dio correo" : `correo no salió: ${correo.detalle}` } };
       }
       case "consultar_ppf":
       case "enviar_ahora": {

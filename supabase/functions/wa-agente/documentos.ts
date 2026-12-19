@@ -422,6 +422,7 @@ export interface DatosPpfOficial {
   alternativas: AltOficial[]; nota_izq?: string | null;
   kits: KitOficial[]; piezas: [string, number, number][];
   pie_izq?: string[]; condiciones?: string[];
+  etiqueta?: string;   // encabezado; por defecto «COTIZACIÓN» (ej. «COTIZACIÓN APROXIMADA»)
 }
 
 export const PIE_OFICIAL = ["+56 9 8670 4745 · @CARCLASS.CL", "PROTECCIÓN Y ESTÉTICA VEHICULAR PREMIUM", "DEALER OFICIAL HIENDCAR", "OFICINA: AV. PUERTA ORIENTE 361, OF. 409B, CHICUREO"];
@@ -491,7 +492,8 @@ export async function pdfPpfOficial(d: DatosPpfOficial): Promise<Uint8Array> {
   const logo = await png(asset("cotizacion-ppf/logo_carclass_blanco.png"));
   if (logo) page.drawImage(logo, { x: W / 2 - 29, y: H - hh + 13, width: 58, height: 58 });
   else drawC("CARCLASS", W / 2, H - hh / 2 - 6, B, 18, BLANCO);
-  spaced(W - Mg, H - 36, "COTIZACIÓN", B, 19, 0.8, "r", BLANCO);
+  const etq = d.etiqueta || "COTIZACIÓN";
+  spaced(W - Mg, H - 36, etq, B, etq.length > 12 ? 12.5 : 19, etq.length > 12 ? 0.6 : 0.8, "r", BLANCO);
   ([["FECHA", d.fecha], ["VÁLIDA HASTA", d.valida]] as [string, string][]).forEach(([k, v], i) => {
     const y = H - 54 - i * 11;
     const vw = spaced(W - Mg, y, v, B, 7.5, 0.5, "r", BLANCO);

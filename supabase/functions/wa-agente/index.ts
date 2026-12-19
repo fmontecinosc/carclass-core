@@ -10,6 +10,7 @@ import { enviarTexto, enviarDocumento, descargarMedia, pausa } from "./kapso.ts"
 import { procesarSeguimientos } from "./seguimientos.ts";
 import { simular } from "./simular.ts";
 import { supervisor } from "./supervisor.ts";
+import { enviarCorreoCotizacion } from "./correo.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const client = new Anthropic({ maxRetries: 2, timeout: 90_000 });
@@ -90,6 +91,25 @@ async function armarHistorial(convId: string): Promise<Anthropic.MessageParam[] 
   return out.length ? out : null;
 }
 
+// Justo antes de enviar (el modelo puede tardar un minuto): si Felipe tomó o respondió el chat mientras el asesor
+// pensaba, no se envía nada (caso 14-dic: el asesor habló encima de Felipe). Si el cliente escribió de nuevo antes de
+// la primera burbuja, se deja para el próximo turno, que responde con todo el contexto.
+async function puedeEnviar(convId: string, desde: Date, primera: boolean): Promise<string | null> {
+  const r: any = (await sql`
+    select c.agente_activo, c.agente_pausado_hasta,
+      exists (select 1 from wa.mensajes m where m.conversacion_id = c.id and m.direccion = 'saliente_app'
+              and m.enviado_en > (select max(e.enviado_en) from wa.mensajes e where e.conversacion_id = c.id and e.direccion = 'entrante')) as felipe,
+      exists (select 1 from wa.cola_agente q where q.conversacion_id = c.id
+              and abs(extract(epoch from (q.procesar_desde - ${desde}::timestamptz))) >= 0.002) as nuevo
+    from wa.conversaciones c where c.id = ${convId}::uuid`)[0];
+  if (!r) return "no existe";
+  if (r.agente_activo === false) return "tomada por humano";
+  if (r.agente_pausado_hasta && new Date(r.agente_pausado_hasta) > new Date()) return "Felipe respondió (pausado)";
+  if (r.felipe) return "Felipe respondió desde su teléfono";
+  if (primera && r.nuevo) return "mensaje nuevo del cliente";
+  return null;
+}
+
 async function procesar(convId: string, desde: Date, cfg: Record<string, string>) {
   const t0 = Date.now();
   const filas = await sql`
@@ -154,8 +174,11 @@ async function procesar(convId: string, desde: Date, cfg: Record<string, string>
   if (!salida.silencioso && salida.mensajes.length > 0) {
     if (modo === "activo") {
       const pnid = c.phone_number_id || cfg.phone_number_id;
+      let corte: string | null = null;
       for (let i = 0; i < salida.mensajes.length; i++) {
         if (i > 0) await pausa();
+        corte = await puedeEnviar(convId, desde, i === 0);
+        if (corte) break;
         const texto = salida.mensajes[i];
         let wamid: string | null;
         try {
@@ -175,19 +198,31 @@ async function procesar(convId: string, desde: Date, cfg: Record<string, string>
           await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: c.oportunidad_id, tipo: "whatsapp", resultado: "enviado", nota: texto } as any)}, 'Agente IA')`;
         }
       }
+      if (corte) {
+        await sql`insert into wa.agente_log (conversacion_id, modo, herramientas, error)
+                  values (${convId}::uuid, ${modo}, ${salida.acciones.map((a) => a.herramienta)}, ${`no enviado: ${corte}`})`;
+        if (corte === "mensaje nuevo del cliente") return "esperando mensaje nuevo";
+        await quitar(corte);
+        return `no enviado · ${corte}`;
+      }
       // Documentos que armaron las herramientas (hoy: PDF de cotización PPF), después del texto
       const docs = new Map<string, any>();
       for (const a of salida.acciones) {
         const d = (a.resultado?.data as any)?.documento;
         if (a.resultado?.ok && d?.url) docs.set(d.nombre, d);
       }
+      // La ficha pudo cambiar en este turno (correo recién dado)
+      const fichaAhora = (await sql`select ficha from wa.conversaciones where id = ${convId}::uuid`)[0]?.ficha ?? c.ficha ?? {};
       for (const doc of docs.values()) {
+        if (await puedeEnviar(convId, desde, false)) break;
         await pausa(1500, 2500);
         // Un fallo aquí no debe reintentar el turno (el texto ya salió): se deja tarea con el link para enviarlo a mano
         try {
           const { wamid } = await enviarDocumento(pnid, c.wa_usuario, doc.url, doc.nombre);
           await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en)
                     values (${wamid}, ${convId}::uuid, 'saliente_api', 'document', ${`[Documento] ${doc.nombre} · ${doc.url}`}, now())`;
+          // Felipe 19-dic: la misma cotización por correo (si el cliente lo dio)
+          await enviarCorreoCotizacion(sql, { conv: { ...c, ficha: fichaAhora }, doc, vehiculo: doc.vehiculo });
         } catch (e) {
           await sql`select core.api_crear_tarea(${sql.json({
             titulo: `[WhatsApp] Enviar PDF a ${c.nombre ?? c.telefono_norm ?? ""}`,
