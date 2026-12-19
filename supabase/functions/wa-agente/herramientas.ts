@@ -538,7 +538,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         data: {
           encontrado: true,
           aproximado,
-          ...(aproximado ? { nota_aproximado: `No hay planilla exacta: estos valores son de ${elegido[0].modelo} (otra carrocería o versión). Dalos como aproximados («aproximadamente»), sujetos a revisión del auto.` } : {}),
+          ...(aproximado ? { nota_aproximado: `No hay planilla exacta: estos valores son de ${elegido[0].modelo} (otra carrocería o versión). Si das un valor, dilo como aproximado. Igual arma la cotización con enviar_cotizacion_ppf (con nombre y correo del cliente): queda como cotización aproximada por aprobar y Felipe la revisa antes de que salga. No uses traspasar_humano por esto.` } : {}),
           modelo_planilla: elegido[0].modelo,
           planilla_id: elegido[0].drive_file_id,
           otros_modelos_parecidos: candidatos.length > 1 ? candidatos.filter((c) => c !== elegido).map((c) => c[0].modelo).slice(0, 4) : [],
