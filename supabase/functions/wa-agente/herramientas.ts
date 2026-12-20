@@ -513,7 +513,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           const ya = await sql`select 1 from ops.tareas where titulo = ${titulo} and estado in ('pendiente','en_curso') limit 1`.catch(() => []);
           if (ya.length === 0) {
             await sql`select core.api_crear_tarea(${sql.json({
-              titulo, descripcion: `El cliente ${conv.nombre ?? conv.telefono_norm ?? ""} pidió PPF para un ${vehiculo} y no hay planilla de ese modelo. El asesor le dio un valor estimado; pide la planilla a Hiendcar y confirma el valor al cliente.`,
+              titulo, descripcion: `El cliente ${conv.nombre ?? conv.telefono_norm ?? ""} pidió PPF para un ${vehiculo} y no hay planilla de ese modelo. El asesor NO dio precio: le dijo que tú le envías la cotización formal. Pide la planilla a Hiendcar (o usa una de tamaño similar como aproximada) y envíale el PDF. Referencia interna: kit frontal Gloss ≈ $${kit5.toLocaleString("es-CL")}.`,
               unidad: "carclass", responsable: "Felipe", vence: partesChile(ahora).fecha, prioridad: "alta",
               oportunidad_id: conv.oportunidad_id, empresa_id: conv.empresa_id,
             } as any)}, ${AUTOR})`;
@@ -523,8 +523,10 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           ok: true,
           data: {
             encontrado: false,
-            instruccion: "No tenemos la planilla de este modelo ni de uno similar. Da el kit frontal como valor referencial («aproximadamente»), di que Felipe le prepara la cotización formal con el valor exacto y se la envía (no prometas que tú le escribes ni des plazos como «hoy»), pide nombre y correo si faltan y sigue asesorando. No envíes PDF. Ya quedó la tarea para pedir la planilla.",
-            estimado: {
+            // Felipe 20-dic (caso Groove): sin planilla NO se da ningún valor por escrito, ni «aproximado». El estimado
+            // queda solo como referencia interna en la tarea de Felipe, que arma la cotización y la aprueba.
+            instruccion: "No tenemos la planilla de este modelo ni de uno similar. NO des ningún valor, ni aproximado ni «desde»: el precio de PPF solo sale en la cotización en PDF. Di que, como no tenemos aún la medida exacta de su auto, Felipe le prepara la cotización formal con fotos y detalle y se la envía por aquí (no prometas plazos como «hoy»). En el mismo mensaje pide nombre y correo si faltan, y sigue asesorando sin precio. Ya quedó la tarea para Felipe.",
+            estimado_interno_no_decir: {
               base: med[0]?.n >= 2 ? `mediana de ${med[0].n} planillas de la misma marca` : "valor referencial del catálogo",
               ppf_kit_frontal_gloss: kit5,
               carclass_shield: redondearMil((kit5 + cer4) * 0.95),
@@ -551,7 +553,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         data: {
           encontrado: true,
           aproximado,
-          ...(aproximado ? { nota_aproximado: `No hay planilla exacta: estos valores son de ${elegido[0].modelo} (otra carrocería o versión). Si das un valor, dilo como aproximado. Igual arma la cotización con enviar_cotizacion_ppf (con nombre y correo del cliente): queda como cotización aproximada por aprobar y Felipe la revisa antes de que salga. No uses traspasar_humano por esto.` } : {}),
+          ...(aproximado ? { nota_aproximado: `No hay planilla exacta: estos valores son de ${elegido[0].modelo} (otra carrocería o versión). NO des ningún valor en el texto (ni aproximado): arma la cotización con enviar_cotizacion_ppf (no esperes apellido ni correo): queda como cotización aproximada por aprobar y Felipe la revisa antes de que salga. No uses traspasar_humano por esto.` } : {}),
           modelo_planilla: elegido[0].modelo,
           planilla_id: elegido[0].drive_file_id,
           otros_modelos_parecidos: candidatos.length > 1 ? candidatos.filter((c) => c !== elegido).map((c) => c[0].modelo).slice(0, 4) : [],
@@ -572,7 +574,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       // Formato oficial (Felipe 11-dic-2026): el de la cotización de Manuel Mondaca (pdfPpfOficial en documentos.ts)
       const r: any = await impl.consultar_ppf_modelo(i);
       const d = r?.data;
-      if (!d?.encontrado) return { ok: false, error: "No hay planilla de este modelo: da el valor estimado de consultar_ppf_modelo en el texto, sin PDF." };
+      if (!d?.encontrado) return { ok: false, error: "No hay planilla de este modelo: no des ningún valor; di que Felipe le prepara la cotización formal y se la envía por aquí." };
       const g = d.xpel_gloss, u = d.xpel_ultimate_o_stealth_solo_si_lo_pide;
       const cat = await sql`select codigo, precio from crm.catalogo where activo and unidad = 'carclass' and codigo = 'ceramico_4'`;
       const cer4 = Number(cat[0]?.precio ?? 450000);
@@ -645,7 +647,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           }
         }
         return { ok: false, error: "Esta planilla aún no tiene la foto cargada: no se envía PDF.",
-          instruccion: `No prometas un PDF automático. Da tu recomendación en el texto (${elegida.corto}, ${clp(elegida.gloss)} con IVA e instalación${d.aproximado ? ", como valor aproximado" : ""}), di que en breve le llega el detalle con todas las opciones y usa traspasar_humano para que Felipe le envíe la cotización.` };
+          instruccion: `No des ningún valor en el texto: el precio de PPF solo sale en la cotización en PDF. Recomienda ${elegida.corto} sin precio, di que Felipe le envía la cotización formal con todas las opciones por aquí (sin plazos) y usa traspasar_humano para que Felipe se la envíe.` };
       }
       enviados.add(clave);
       const hoy = partesChile(ahora).fecha, vig = sumarDias(hoy, 7);
