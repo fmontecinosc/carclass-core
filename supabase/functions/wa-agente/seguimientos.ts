@@ -8,7 +8,21 @@
 import type Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
 import { pensar } from "./cerebro.ts";
-import { enviarTexto, pausa } from "./kapso.ts";
+import { enviarTexto, enviarDocumento, pausa } from "./kapso.ts";
+import { HERRAMIENTAS, crearEjecutor, type Conversacion } from "./herramientas.ts";
+import { enviarCorreoCotizacion } from "./correo.ts";
+
+// Felipe 20-dic (caso Rodrigo CX-5): si en el chat se dio un valor de PPF y nunca salió el documento, el seguimiento
+// no puede ser solo texto: lleva la cotización en PDF. Solo estas herramientas se habilitan en un seguimiento.
+const HERR_SEGUIMIENTO = new Set(["consultar_ppf_modelo", "enviar_cotizacion_ppf"]);
+async function cotizacionPendiente(sql: Sql, c: any): Promise<boolean> {
+  if ((c.unidad ?? "carclass") !== "carclass") return false;
+  const r: any = (await sql`
+    select exists(select 1 from wa.mensajes where conversacion_id = ${c.id}::uuid and direccion like 'saliente%'
+                  and texto ~* '\$ ?[0-9]{1,3}(\.[0-9]{3})+' and texto ~* '(ppf|kit|frontal|full|completo|xpel|gloss|ultimate)') as precio,
+           exists(select 1 from wa.mensajes where conversacion_id = ${c.id}::uuid and direccion like 'saliente%' and tipo = 'document') as doc`)[0];
+  return !!r?.precio && !r?.doc;
+}
 
 type Sql = ReturnType<typeof postgres>;
 const AUTOR = "Agente IA";
@@ -36,7 +50,15 @@ async function historialTexto(sql: Sql, convId: string): Promise<Anthropic.Messa
   return out;
 }
 
-function instruccion(s: any, horas: number): string {
+function instruccion(s: any, horas: number, conPdf = false): string {
+  if (conPdf) return [
+    "[Instrucción interna de seguimiento — no la escribió el cliente]",
+    `El cliente no ha respondido desde nuestro último mensaje (hace unas ${horas} horas).`,
+    "En esta conversación diste un valor de PPF por escrito pero NUNCA se envió la cotización en PDF. Eso es un error que hay que corregir ahora:",
+    "1) Llama enviar_cotizacion_ppf con el auto que ya conoces (si hace falta, primero consultar_ppf_modelo). Usa el nombre que tengas; no pidas apellido ni correo antes.",
+    "2) Escribe UN mensaje breve (1 a 3 líneas) que acompañe el documento: le envías la cotización formal con fotos y detalle, recomiendas una opción y cierras con una pregunta simple. Si no tienes su correo, pídelo en el mismo mensaje para enviársela también por correo.",
+    "Si la herramienta responde que la cotización queda por aprobar o falla, escribe un seguimiento normal sin prometer plazos. Si el cliente dijo que no le interesa, responde exactamente: OMITIR",
+  ].join("\n");
   return [
     "[Instrucción interna de seguimiento — no la escribió el cliente]",
     `El cliente no ha respondido desde nuestro último mensaje (hace unas ${horas} horas).`,
@@ -112,25 +134,37 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
   const hist = await historialTexto(sql, c.id);
   const ultSalida = c.ultima_salida ? new Date(c.ultima_salida) : new Date(s.creado_en);
   const horas = Math.max(1, Math.round((Date.now() - ultSalida.getTime()) / 3_600_000));
-  const instr: Anthropic.ContentBlockParam = { type: "text", text: instruccion(s, horas) };
+  const conPdf = await cotizacionPendiente(sql, c);
+  const instr: Anthropic.ContentBlockParam = { type: "text", text: instruccion(s, horas, conPdf) };
   const ult = hist[hist.length - 1];
   if (ult && ult.role === "user") (ult.content as Anthropic.ContentBlockParam[]).push(instr);
   else hist.push({ role: "user", content: [instr] });
 
   const activas = ["carclass", "nom", "blackgps"].filter((u) => cfg[`agente_modo_${u}`] && !["apagado", "observar"].includes(cfg[`agente_modo_${u}`]));
+  const conv: Conversacion = {
+    id: c.id, estado: c.estado, unidad: c.unidad, flujo: c.flujo, oportunidad_id: c.oportunidad_id,
+    empresa_id: c.empresa_id, nombre: c.nombre, telefono_norm: c.telefono_norm, ficha: c.ficha ?? {},
+  };
+  // El PDF solo se arma si después se puede enviar (activo con ventana abierta)
+  const ventanaYa = c.ventana_hasta && new Date(c.ventana_hasta).getTime() > Date.now() + 60_000;
+  const usarPdf = conPdf && modo === "activo" && ventanaYa;
+  const ejec = crearEjecutor({ sql, conv, modo });
   const salida = await pensar({
-    client, modelo: cfg.agente_modelo || undefined, system, herramientas: [], historial: hist,
+    client, modelo: cfg.agente_modelo || undefined, system,
+    herramientas: usarPdf ? HERRAMIENTAS.filter((h) => HERR_SEGUIMIENTO.has(h.name)) : [], historial: hist,
     contexto: {
       ahora: ahoraChile(), modo, unidades_activas: activas, unidad: c.unidad, etapa: c.etapa ?? null, nombre: c.nombre,
       ficha: c.ficha ?? {}, origen: "Seguimiento programado",
       ventana_hasta: c.ventana_hasta ? new Date(c.ventana_hasta).toLocaleString("es-CL", { timeZone: TZ }) : null,
     },
-    ejecutar: async () => ({ ok: false, error: "Sin herramientas en un seguimiento" }),
-    maxIteraciones: 2,
+    ejecutar: usarPdf
+      ? (async (nombreH: string, input: unknown) => HERR_SEGUIMIENTO.has(nombreH) ? (ejec as any)(nombreH, input) : { ok: false, error: "Herramienta no disponible en un seguimiento" }) as any
+      : async () => ({ ok: false, error: "Sin herramientas en un seguimiento" }),
+    maxIteraciones: usarPdf ? 4 : 2,
   });
   await sql`insert into wa.agente_log (conversacion_id, modelo, modo, tokens_in, tokens_out, cache_read, cache_write, costo_usd, iteraciones, herramientas, stop_reason)
             values (${c.id}::uuid, ${salida.modelo}, ${"seguimiento:" + modo}, ${salida.uso.input}, ${salida.uso.output}, ${salida.uso.cache_read},
-                    ${salida.uso.cache_write}, ${salida.uso.costo_usd}, ${salida.iteraciones}, ${[]}, ${salida.stop_reason})`;
+                    ${salida.uso.cache_write}, ${salida.uso.costo_usd}, ${salida.iteraciones}, ${(salida.acciones ?? []).map((a: any) => a.herramienta)}, ${salida.stop_reason})`;
   const mensajes = salida.mensajes.filter((m) => m.trim().toUpperCase() !== "OMITIR");
   if (mensajes.length === 0) { await fin("omitido"); return "omitido por el asesor"; }
 
@@ -165,9 +199,26 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
         await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: c.oportunidad_id, tipo: "whatsapp", resultado: "seguimiento", nota: mensajes[i] } as any)}, ${AUTOR})`;
       }
     }
+    // Documento de cotización armado en el seguimiento (después del texto) + correo si lo tenemos
+    let docs = 0;
+    for (const a of (salida.acciones ?? []) as any[]) {
+      const d = a.resultado?.ok ? a.resultado?.data?.documento : null;
+      if (!d?.url) continue;
+      await pausa(1500, 2500);
+      try {
+        const { wamid } = await enviarDocumento(pnid, c.wa_usuario, d.url, d.nombre);
+        await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en)
+                  values (${wamid}, ${c.id}::uuid, 'saliente_api', 'document', ${`[Documento] ${d.nombre} · ${d.url}`}, now())`;
+        const fichaAhora = (await sql`select ficha from wa.conversaciones where id = ${c.id}::uuid`)[0]?.ficha ?? c.ficha ?? {};
+        await enviarCorreoCotizacion(sql, { conv: { ...c, ficha: fichaAhora }, doc: d, vehiculo: d.vehiculo });
+        docs++;
+      } catch (e) {
+        await tarea(sql, c, `[WhatsApp] Enviar PDF a ${nombre}`, `El seguimiento no pudo enviar ${d.nombre}. Envíalo a mano: ${d.url} · Error: ${String((e as any)?.message ?? e).slice(0, 200)}`);
+      }
+    }
     await sql`update wa.conversaciones set ultima_salida = now() where id = ${c.id}::uuid`;
     await fin("enviado");
-    return "seguimiento enviado";
+    return docs ? "seguimiento enviado con PDF" : "seguimiento enviado";
   }
   // En borrador Felipe lo envía desde su WhatsApp (coexistencia): ahí no rige la ventana de 24 h de la API
   if (modo === "borrador") {

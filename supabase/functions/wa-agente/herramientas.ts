@@ -3,7 +3,7 @@
 import type Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
 import { HERRAMIENTAS_NOM, NOM_SOLO_LECTURA, crearNom } from "./nom.ts";
-import { correoCliente } from "./correo.ts";
+import { correoCliente, enviarCorreoCotizacion } from "./correo.ts";
 import { pdfCotizacion, pdfPpfOficial, extrasPlanilla, subirDocumento, nombreDoc, modeloCorto, clienteCorto, servicioCorto } from "./documentos.ts";
 
 type Sql = ReturnType<typeof postgres>;
@@ -96,7 +96,7 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
   },
   {
     name: "enviar_cotizacion_ppf",
-    description: "Arma y envía al cliente el PDF oficial de cotización PPF de Carclass (formato aprobado por Felipe): foto del auto, datos del cliente, tu recomendación destacada con su motivo, otras alternativas, tabla de kits en XPEL Gloss y Ultimate Plus (kit frontal + cerámico 4 años, kit frontal, kit reducido, PPF Full) y precios por pieza. Solo si consultar_ppf_modelo encontró planilla y ya sabes qué le preocupa al cliente. El documento se envía solo después de tu mensaje.",
+    description: "Arma y envía al cliente el PDF oficial de cotización PPF de Carclass (formato aprobado por Felipe): foto del auto, datos del cliente, tu recomendación destacada con su motivo, otras alternativas, tabla de kits en XPEL Gloss y Ultimate Plus (kit frontal + cerámico 4 años, kit frontal, kit reducido, PPF Full) y precios por pieza. Úsala apenas sepas el auto y qué le preocupa al cliente, y SIEMPRE que el cliente pida el valor: el precio de PPF nunca va solo en el texto, va con este documento en el mismo turno. No esperes el correo ni el apellido: se envía por WhatsApp y el correo lo pides en el mismo mensaje. El documento se envía solo después de tu mensaje.",
     input_schema: {
       type: "object",
       properties: {
@@ -409,6 +409,19 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       if (conv.empresa_id && typeof campos.email === "string") {
         await sql`update crm.empresas set email = coalesce(email, ${campos.email}) where id = ${conv.empresa_id}::uuid`;
       }
+      // Felipe 20-dic: si el correo llega después de la cotización, se le envía la misma cotización por correo
+      let correoInfo: string | null = null;
+      if (correoCliente(campos as any) && conv.oportunidad_id) {
+        const q: any = (await sql`select numero, pdf_url, items->>'auto' auto from crm.cotizaciones
+                                  where oportunidad_id = ${conv.oportunidad_id}::uuid and estado in ('enviada','vista') and pdf_url is not null
+                                    and coalesce(enviada_en, creado_en) > now() - interval '14 days'
+                                  order by coalesce(enviada_en, creado_en) desc limit 1`)[0];
+        if (q) {
+          const r = await enviarCorreoCotizacion(sql, { conv: conv as any, doc: { url: q.pdf_url, nombre: decodeURIComponent(String(q.pdf_url).split("/").pop() ?? `Cotizacion ${q.numero}.pdf`), numero: q.numero }, vehiculo: q.auto ?? undefined });
+          correoInfo = r.estado === "enviado" ? `La cotización ${q.numero} ya se envió a su correo: díselo en una línea.`
+            : r.estado === "tarea" ? `La cotización ${q.numero} se le enviará a su correo en breve: díselo en una línea.` : null;
+        }
+      }
       if (conv.empresa_id && typeof campos.comuna === "string") {
         await sql`update crm.empresas set comuna = coalesce(comuna, ${campos.comuna}) where id = ${conv.empresa_id}::uuid`;
       }
@@ -416,7 +429,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         const op = await sql`select etapa from crm.oportunidades where id = ${conv.oportunidad_id}::uuid`;
         if (op[0]?.etapa === "nuevo") await moverEtapa("calificando", { proxima_accion: "Calificar y recomendar" });
       }
-      return { ok: true };
+      return { ok: true, ...(correoInfo ? { data: { instruccion: correoInfo } } : {}) };
     },
 
     async consultar_catalogo(i) {
@@ -608,20 +621,14 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           and (texto like ${"[Documento] " + clave + "%"} or texto like ${"[Documento] Cotizacion-PPF-%" + modeloC + "%"})
           and enviado_en > now() - interval '7 days' limit 1`).length > 0);
       if (yaEnviado) return { ok: true, data: { ya_enviado: true, instruccion: "Este PDF ya se le envió al cliente: no lo menciones como nuevo ni lo reenvíes." } };
-      // Felipe 19-dic: la cotización va por correo y por WhatsApp. Antes de armarla: nombre y correo del cliente
-      // (o su decisión de no darlo, ficha.sin_correo).
+      // Felipe 20-dic (caso Rodrigo CX-5): el PDF NUNCA espera al correo. Sale por WhatsApp con el nombre de WhatsApp;
+      // el correo se pide en el mismo mensaje y, cuando llega, la misma cotización se envía por correo (actualizar_ficha).
       if (i.sin_correo) {
         conv.ficha = { ...conv.ficha, sin_correo: true };
         if (escribir) await sql`update wa.conversaciones set ficha = ficha || '{"sin_correo": true}'::jsonb where id = ${conv.id}::uuid`;
       }
-      const faltaNombre = !nombreCli;
-      const faltaCorreo = !correoCliente(conv.ficha) && !conv.ficha?.sin_correo;
-      if (faltaNombre || faltaCorreo) {
-        return { ok: false, error: `Antes de cotizar falta: ${[faltaNombre && "nombre", faltaCorreo && "correo"].filter(Boolean).join(" y ")} del cliente.`,
-          instruccion: "Todavía no envíes la cotización. En un solo mensaje corto pide lo que falta" +
-            (faltaCorreo ? ", explicando que es para enviarle la cotización formal por correo y también por aquí" : "") +
-            ". Guárdalo con actualizar_ficha (nombre, email) y vuelve a llamar a esta herramienta. Si el cliente prefiere no dar el correo, vuelve a llamarla con sin_correo: true: se envía solo por WhatsApp. No lo pidas dos veces." };
-      }
+      const pedirCorreo = !correoCliente(conv.ficha) && !conv.ficha?.sin_correo;
+      const EXTRA_CORREO = pedirCorreo ? " En el mismo mensaje pide su correo para enviarle también la cotización formal por correo (si prefiere no darlo, no insistas)." : " Menciona que también se la envías a su correo.";
       // Felipe 18-dic: la cotización sale SIEMPRE con foto y en el formato oficial. Si la planilla aún no tiene foto
       // cargada en el repo, no se envía PDF: se da el valor en el texto y se traspasa a Felipe para que la mande él.
       const ex = await extrasPlanilla(d.planilla_id);
@@ -649,8 +656,8 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       // APROXIMADA y no sale sin su aprobación: queda «por aprobar» en Core con aviso al teléfono.
       const porAprobar = !!d.aproximado;
       const INSTR_APROB = "La cotización quedó en revisión de Felipe porque es aproximada (no tenemos la planilla exacta de este auto) y NO se envía todavía. Dile al cliente en una línea que le estás terminando de preparar la cotización con el detalle completo y se la envías en breve" +
-        (correoCliente(conv.ficha) ? " por aquí y a su correo" : " por aquí") + ". No des todavía el total, el detalle ni plazos como «hoy mismo». Aprovecha de avanzar: comuna, si prefiere evaluar el auto en persona o cuándo le gustaría hacerlo.";
-      if (!escribir) return { ok: true, data: { simulado: true, ...(porAprobar ? { por_aprobar: true, instruccion: INSTR_APROB } : { documento: archivo, resumen, instruccion: INSTR }) } };
+        (correoCliente(conv.ficha) ? " por aquí y a su correo" : " por aquí (y pídele su correo para enviársela también por correo)") + ". No des todavía el total, el detalle ni plazos como «hoy mismo». Aprovecha de avanzar: comuna, si prefiere evaluar el auto en persona o cuándo le gustaría hacerlo.";
+      if (!escribir) return { ok: true, data: { simulado: true, ...(porAprobar ? { por_aprobar: true, instruccion: INSTR_APROB } : { documento: archivo, resumen, instruccion: INSTR + (conv.ficha?.sin_correo ? "" : EXTRA_CORREO) }) } };
 
       const tel = String(conv.telefono_norm ?? "").replace(/\D/g, "");
       const telFmt = /^569\d{8}$/.test(tel) ? `+56 9 ${tel.slice(3, 7)} ${tel.slice(7)}` : (tel ? `+${tel}` : "");
@@ -699,7 +706,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         await sql`insert into crm.actividades (oportunidad_id, empresa_id, tipo, resultado, nota, autor)
                   values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'whatsapp', 'enviado', ${`Cotización PPF ${numero} (${vehiculo}, planilla «${d.modelo_planilla}», recomendado ${elegida.corto} ${clp(elegida.gloss)}): ${url}`}, ${AUTOR})`;
       }
-      return { ok: true, data: { documento: { url, nombre: archivo, numero, vehiculo }, resumen, instruccion: INSTR + (email ? " Menciona que también se la envías a su correo." : "") } };
+      return { ok: true, data: { documento: { url, nombre: archivo, numero, vehiculo }, resumen, instruccion: INSTR + (email ? " Menciona que también se la envías a su correo." : conv.ficha?.sin_correo ? "" : EXTRA_CORREO) } };
     },
 
     async consultar_stock_nom(i) {
@@ -744,7 +751,6 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       // Felipe 19-dic: correo + WhatsApp. Si el cliente no ha dado correo ni dijo que prefiere no darlo, se pide antes.
       if (i.email && correoCliente({ email: i.email })) conv.ficha = { ...conv.ficha, email: i.email };
       if (i.sin_correo) conv.ficha = { ...conv.ficha, sin_correo: true };
-      if (!correoCliente(conv.ficha) && !conv.ficha?.sin_correo) faltan.push("correo (para enviarle la cotización formal por correo y también por aquí; si prefiere no darlo, vuelve a llamar con sin_correo: true)");
       if (faltan.length) {
         return { ok: false, error: `Faltan datos para cotizar: ${faltan.join(", ")}.`,
           instruccion: "No envíes la cotización todavía. Pide en un solo mensaje lo que falta (y, si no los tienes, el color y la patente, aclarando que estos son opcionales). No repitas lo que el cliente ya dio." };
@@ -774,7 +780,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       if (estado === "borrador" && conv.oportunidad_id) await moverACotizado(sql, conv.oportunidad_id, g.numero, g.total, AUTOR, ahora);
       return {
         ok: true,
-        data: { numero: g.numero, total: g.total, vigencia: g.vigencia, cotizacion_id: g.id, actualizada: g.actualizada, documento: { url: g.url, nombre: g.archivo, numero: g.numero, vehiculo: auto }, instruccion: INSTR + (correoCliente(conv.ficha) ? " Menciona que también se la envías a su correo." : "") },
+        data: { numero: g.numero, total: g.total, vigencia: g.vigencia, cotizacion_id: g.id, actualizada: g.actualizada, documento: { url: g.url, nombre: g.archivo, numero: g.numero, vehiculo: auto }, instruccion: INSTR + (correoCliente(conv.ficha) ? " Menciona que también se la envías a su correo." : conv.ficha?.sin_correo ? "" : " En el mismo mensaje pide su correo para enviarle también la cotización por correo (si prefiere no darlo, no insistas).") },
       };
     },
 
