@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.24.4";
+const VERSION = "2.25.0";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -290,6 +290,7 @@ const NAV_LINEA = {
     ["BlackGPS", [M.dash, M.avisos]],
     ["Prospección", [["llamar", "CallHub · Llamar", "phone"], M.bandeja, ["embudo", "Embudo B2B", "kanban"], M.agenda, M.conv]],
     ["Propuestas", [["cotizador-black", "Cotizador BlackGPS", "doc"], ["cotizaciones", "Cotizaciones", "doc"]]],
+    ["Operación", [["operacion", "Tablero de operación", "tasks", "op"], ["operacion/onboarding", "Onboarding de clientes", "users"], ["operacion/agenda", "Agenda de instalaciones", "cal"]]],
     ["Cartera", [["clientes", "Clientes y flota", "users"], ["bgps/clientes", "Clientes y contratos", "doc"], ["bgps/equipos", "Equipos e IMEI", "monitor"], ["bgps/stock", "Stock y saldos", "tasks"], M.tareas, ["bgps/libro", "Libro BlackGPS", "help"]]],
     ["Marketing", [M.mktc, M.mktk]],
     ["Gestión BlackGPS", [["bgps/panel", "Dashboard gerencial", "chart"], ["bgps/facturacion", "Facturación mensual", "doc"], ["bgps/cobranza", "Cobranza", "money"]], "fin"],
@@ -557,6 +558,8 @@ async function cargarAvisos() {
     const nb = $("#nb-avisos"); if (nb) nb.textContent = unread || "";
     const nbb = $("#nb-bandeja"); if (nbb) { const n = bandeja.length; nbb.textContent = n || ""; nbb.className = "badge" + (bandeja.some((b) => b.minutos_sin_respuesta >= 5 && b.bandeja !== "pre_revision") ? " bad" : n ? " brand" : ""); }
     const nbt = $("#nb-tareas"); if (nbt) { const v = tareas.filter((t) => t.vence && t.vence < hoy).length; nbt.textContent = v || ""; nbt.className = "badge" + (v ? " bad" : ""); }
+    // 2.25.0: Operación BlackGPS (órdenes atrasadas), cada 5 minutos como máximo
+    const nbo = $("#nb-op"); if (nbo && window.opsBadge) window.opsBadge(nbo);
     // avisos del sistema: lead nuevo y lead sin respuesta a los 5 minutos
     if ("Notification" in window && Notification.permission === "granted") {
       const nt = notificados(); const primera = !lsGet("cc_notif_init");
@@ -3107,7 +3110,7 @@ async function render() {
   window.scrollTo(0, 0);
   // quien no es dueño (o la vista previa) solo entra a los módulos del menú de su línea, más fichas y documentos
   if (ME.rol !== "dueno" && !["cliente", "cot", "tasacion", "dashboard"].includes(r) && !navHTML().includes(`data-r="${r}"`) && !navHTML().includes(`data-r="${r}/${a1}"`)) { location.hash = "#/dashboard"; return; }
-  const R = { llamar: () => { location.href = "/llamar/"; }, "cotizador-black": () => { location.href = "/cotizador-black/" + (params.get("op") ? "?op=" + encodeURIComponent(params.get("op")) : ""); }, bgps: () => viewBgps(a1 || "panel", params), marketing: () => viewMarketing(a1 || "contenido", params), director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
+  const R = { llamar: () => { location.href = "/llamar/"; }, "cotizador-black": () => { location.href = "/cotizador-black/" + (params.get("op") ? "?op=" + encodeURIComponent(params.get("op")) : ""); }, bgps: () => viewBgps(a1 || "panel", params), operacion: () => viewOperacion(a1 || "tablero", a2, params),marketing: () => viewMarketing(a1 || "contenido", params), director: () => viewDirector(params), directorio: () => viewDirectorio(params), dashboard: () => viewDashboard(params), notificaciones: viewNotificaciones, bandeja: () => viewBandeja(params), conversaciones: () => viewConversaciones(a1),
     embudo: () => viewEmbudo(a1 || UNI || undefined, a2), cot: () => viewCot(a1), tasaciones: () => viewTasaciones(params), tasacion: () => a1 ? viewTasacion(a1) : viewTasaciones(params), herramientas: viewHerramientas, agenda: () => viewAgenda(params), cotizaciones: viewCotizaciones, clientes: () => viewClientes(params),
     cliente: () => a1 ? viewCliente(a1) : viewClientes(params), vehiculos: () => viewVehiculos(params), tareas: () => viewTareas(params),
     finanzas: () => viewFinanzas(params), flujo: () => viewFlujo(params), registro: () => viewRegistro(params), importar: viewImportar, equipo: viewEquipo, ayuda: () => viewAyuda(params) };
@@ -3115,7 +3118,7 @@ async function render() {
 }
 window.addEventListener("hashchange", () => (ME || /^#\/[ct]\//.test(location.hash)) && render());
 // Puente para módulos fuera de este archivo (director.js): solo lo necesario, la seguridad sigue en la base
-window.CORE = { get ME() { return ME; }, get UNI() { return UNI; }, sb, SB_URL, SB_KEY, rpc, ico, esc, toast, setActive, empty, cargarAvisos: () => cargarAvisos() };
+window.CORE = { get ME() { return ME; }, get UNI() { return UNI; }, get PARAM() { return PARAM; }, sb, SB_URL, SB_KEY, rpc, ico, esc, toast, setActive, empty, modal, cargarAvisos: () => cargarAvisos() };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ME) cargarAvisos(); });
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") ME = null; if (ev === "PASSWORD_RECOVERY") recoverPassword(); });
 function recoverPassword() {
