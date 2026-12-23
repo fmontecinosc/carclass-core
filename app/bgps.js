@@ -77,7 +77,7 @@ async function viewBgps(tab = "panel", params) {
 
     if (tab === "panel") {
       const I = d.indicadores || {}, R = d.resumen || [], T = d.cobranza_tramos || {}, cv = d.core_vs_planilla || {};
-      const max = Math.max(1, ...R.map((x) => Number(x.total) || 0));
+      const max = Math.max(1, ...R.map((x) => Math.max(Number(x.total) || 0, (Number(x.mrr) || 0) + (Number(x.unicas) || 0))));
       const dif = Math.round((cv.core || 0) - (cv.planilla || 0));
       B.innerHTML = `<div class="kpis">
           ${kpi("MRR del mes (con IVA)", clpM(I.mrr_mes), `${num(I.mrr_uf, 2)} UF validadas · ${mesTxt(d.mes)}`)}
@@ -89,7 +89,7 @@ async function viewBgps(tab = "panel", params) {
         ${dif ? `<div class="alert">${ico("alert", 18)}<div>Mensualidades de ${mesTxt(d.mes)}: la planilla suma ${clp(cv.planilla)} en montos reales facturados y Core (Finanzas) tiene ${clp(cv.core)}. Diferencia ${clp(dif)}: falta registrar o validar facturas en una de las dos.</div></div>` : ""}
         <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
           <section class="card"><div class="card-h"><h3>Facturación 2026 por mes</h3>${syncTxt(d.sync, "control/RESUMEN_MENSUAL")}</div><div class="card-b bars">
-            ${R.map((x) => `<div class="bar-row" title="MRR ${clp(x.mrr)} · únicas ${clp(x.unicas)} · pagado ${clp(x.pagado)}"><span class="lab" style="text-transform:capitalize">${mesTxt(x.mes)}</span><span class="bar-track"><i style="width:${Math.max(0, (x.mrr / max) * 100)}%;background:var(--u-blackgps)"></i><i style="width:${Math.max(0, (x.unicas / max) * 100)}%;background:var(--gold, #A37E2C)"></i></span><span class="n">${clpM(x.total)}</span></div>`).join("")}
+            ${R.map((x) => `<div class="bar-row" title="MRR ${clp(x.mrr)} · únicas ${clp(x.unicas)} · pagado ${clp(x.pagado)}"><span class="lab" style="text-transform:capitalize">${mesTxt(x.mes)}</span><span class="bar-track" style="display:flex"><i style="width:${Math.max(0, ((Number(x.mrr) || 0) / max) * 100)}%;background:var(--u-blackgps);border-radius:0;min-width:0"></i><i style="width:${Math.max(0, ((Number(x.unicas) || 0) / max) * 100)}%;background:var(--gold, #A37E2C);border-radius:0;min-width:0"></i></span><span class="n">${clpM(x.total)}</span></div>`).join("")}
             <div class="faint" style="font-size:12px;margin-top:6px"><span class="ldot" style="--c:var(--u-blackgps)"></span> MRR &nbsp; <span class="ldot" style="--c:var(--gold, #A37E2C)"></span> Ventas únicas</div></div></section>
           <section class="card"><div class="card-h"><h3>Cobranza por antigüedad</h3><a class="r faint" href="#/bgps/cobranza" style="font-size:12px">Ver facturas</a></div><div class="card-b">
             <div class="kpis" style="grid-template-columns:repeat(2,1fr)">${["0-30", "31-60", "61-90", "+90"].map((t) => kpi(t === "+90" ? "Más de 90 días" : t + " días", clp(T[t] || 0), "", t === "+90" && T[t] ? "bad" : "")).join("")}</div></div></section>
