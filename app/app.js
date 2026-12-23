@@ -2,7 +2,7 @@
    Lee y escribe solo por funciones app_* de Supabase; la seguridad por rol vive en la base (RLS). */
 (() => {
 "use strict";
-const VERSION = "2.25.1";
+const VERSION = "2.25.2";
 const SB_URL = "https://tvjpwwwnpchecolcsnxp.supabase.co";
 const SB_KEY = "sb_publishable_-yYDQIhqaqqmI3VGe2Y7Ng_6a7VP_zr";
 
@@ -798,9 +798,9 @@ function unidadDash(u, L) {
   const C = (L.comun || {})[u] || {};
   if (u === "blackgps" && L.blackgps) {
     const b = L.blackgps;
-    return `${uBand(u, `${metaBar(b.equipos, metaV(L, "blackgps.equipos"), int, "Equipos instalados y facturando · meta diciembre 2026")}${metaBar(b.llamadas_hoy, metaV(L, "blackgps.llamadas_dia"), int, "Llamadas de hoy")}${metaBar(b.reuniones_hoy, metaV(L, "blackgps.reuniones_dia"), int, "Reuniones agendadas hoy")}`)}
+    return `${uBand(u, `${metaBar(b.equipos, metaV(L, "blackgps.equipos"), int, "Equipos facturados este mes (GPS + cámaras) · meta diciembre 2026")}${metaBar(b.llamadas_hoy, metaV(L, "blackgps.llamadas_dia"), int, "Llamadas de hoy")}${metaBar(b.reuniones_hoy, metaV(L, "blackgps.reuniones_dia"), int, "Reuniones agendadas hoy")}`)}
     <div class="kpis">${b.mrr != null ? `<div class="kpi"><span class="l">MRR</span><span class="v">${clpM(b.mrr)}</span><span class="s">${clp(b.equipos ? b.mrr / b.equipos : 0)} por equipo</span></div>` : ""}
-      <div class="kpi"><span class="l">Clientes activos</span><span class="v">${int(b.clientes)}</span><span class="s">${int(b.equipos)} equipos</span></div>
+      <a class="kpi" href="#/bgps/equipos"><span class="l">Clientes facturados</span><span class="v">${int(b.clientes)}</span><span class="s">${int(b.equipos)} equipos facturados${b.equipos_suspendidos ? ` + ${int(b.equipos_suspendidos)} suspendidos` : ""} · ${int(b.equipos_plataforma)} en plataforma</span></a>
       <div class="kpi"><span class="l">Actividad 7 días</span><span class="v">${int(b.llamadas_7d)}</span><span class="s">llamadas · ${int(b.reuniones_7d)} reuniones</span></div>
       <a class="kpi" href="#/bandeja"><span class="l">Por revisar y entrantes</span><span class="v ${C.bandeja ? "warn" : ""}">${int(C.bandeja)}</span><span class="s">${int(C.vencidas)} acciones vencidas</span></a>
       ${b.unicas ? (() => { const m = unicasMes(b.unicas); return `<div class="kpi"><span class="l">Ventas únicas de ${mesNombre(m.mes)}</span><span class="v">${clpM(m.total)}</span><span class="s">${int(m.n)} facturas fuera del MRR · licencias del mes ${clpM(b.unicas.licencias_mes)}</span></div>`; })() : ""}</div>

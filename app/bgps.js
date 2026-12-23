@@ -3,7 +3,7 @@
    sincronizada cada 10 min por Apps Script (integraciones/bgps-sync-apps-script.gs). Solo lectura: la planilla sigue siendo la fuente. */
 const BGPS_TABS = [
   ["panel", "Dashboard gerencial", true], ["facturacion", "Facturación", true], ["cobranza", "Cobranza", true],
-  ["clientes", "Clientes y contratos"], ["equipos", "Equipos e IMEI"], ["stock", "Stock y saldos"], ["libro", "Libro BlackGPS"],
+  ["clientes", "Clientes y contratos"], ["equipos", "Equipos"], ["stock", "Stock y saldos"], ["libro", "Libro BlackGPS"],
 ];
 const BGPS_LIBRO = "https://libro-blackgps-somosb2b.netlify.app/";
 const BGPS_PLANILLA = "https://docs.google.com/spreadsheets/d/10RZOjN8JcKU5nbLjUqh2cHxvTnLQoFZzpwhlBcOP0No/edit";
@@ -137,11 +137,25 @@ async function viewBgps(tab = "panel", params) {
     if (tab === "equipos") {
       const E = d.equipos || [], est = d.por_estado || {}, F = d.flota || [];
       const fl = F.filter((r) => r.estado_cliente === "CLIENTE"), sinSenal = fl.filter((r) => r.estado !== "on");
-      B.innerHTML = `<div class="filters">${syncTxt(d.sync, "stock_felipe/COMPRAS")}<a class="btn sm" href="${BGPS_STOCK}" target="_blank" rel="noopener">${ico("link", 14)} Stock Felipe</a><a class="btn sm" href="https://gps.blackgps.com/partner/" target="_blank" rel="noopener">${ico("link", 14)} Plataforma</a></div>
+      B.innerHTML = `<div id="bg-cuadre"></div><div class="filters">${syncTxt(d.sync, "stock_felipe/COMPRAS")}<a class="btn sm" href="${BGPS_STOCK}" target="_blank" rel="noopener">${ico("link", 14)} Stock Felipe</a><a class="btn sm" href="https://gps.blackgps.com/partner/" target="_blank" rel="noopener">${ico("link", 14)} Plataforma</a></div>
         <div class="kpis">${kpi("Equipos en plataforma", num(fl.length), "clientes activos")}${kpi("Sin señal", num(sinSenal.length), "nodata o sin GPS en la última foto")}${kpi("En clientes bloqueados", num(F.filter((r) => r.estado_cliente === "BLOQUEADO").length))}${Object.entries(est).map(([k, v]) => kpi(k.charAt(0) + k.slice(1).toLowerCase(), num(v), "equipos comprados")).join("")}</div>
         ${tabla("bg-flota", [{ t: "Cliente", k: "cliente" }, { t: "Patente / móvil", k: "patente" }, { t: "IMEI", k: "imei", f: (r) => `<code>${esc(r.imei)}</code>` }, { t: "Vehículo", k: "marca", f: (r) => esc([r.marca, r.modelo].filter(Boolean).join(" ")) }, { t: "Instalado", k: "instalado" }, { t: "Señal", k: "estado", f: (r) => pill(r.estado || "—", r.estado === "on" ? "ok" : "warn") }, { t: "Último dato", k: "ultimo_dato" }, { t: "SIM", k: "sim" }, { t: "Cuenta", k: "estado_cliente", f: (r) => pill(r.estado_cliente || "—", estadoColor(r.estado_cliente)) }], F, { titulo: "Flota en plataforma BlackGPS", sub: F.length ? `Foto del panel de partner (${esc(String(F[0].cargado_en || "").slice(0, 10))}).` : "Aún no hay foto de la plataforma." })}
         ${tabla("bg-imei", [{ t: "IMEI", k: "imei", f: (r) => `<code>${esc(r.imei || "—")}</code>` }, { t: "Modelo", k: "modelo" }, { t: "Estado", k: "estado", f: (r) => pill(r.estado || "—", estadoColor(r.estado)) }, { t: "Cliente", k: "cliente" }, { t: "Instalación", k: "fecha_txt" }, { t: "Desinstalación", k: "fecha_baja_txt" }, { t: "Reemplazo", k: "imei_reemplazo", f: (r) => r.imei_reemplazo ? `<code>${esc(r.imei_reemplazo)}</code>` : "" }, { t: "Origen", k: "fuente", f: (r) => r.fuente === "compras" ? `Pedido ${esc(r.pedido || "—")}` : "Desinstalación" }, { t: "Nota", k: "nota", f: (r) => `<span class="faint" style="font-size:12px">${esc(r.nota || "")}</span>` }], E, { titulo: "Equipos por IMEI", sub: "Planilla «STOCK FELIPE MONTECINOS» (compras a la franquicia y desinstalaciones), compartida con operaciones BlackGPS." })}
         ${tabla("bg-mov", [{ t: "Fecha", k: "fecha", f: (r) => fec(r.fecha) }, { t: "Cliente", k: "empresa" }, { t: "Movimiento", k: "movimiento" }, { t: "Patente / móvil", k: "patente" }, { t: "IMEI", k: "imei", f: (r) => r.imei ? `<code>${esc(r.imei)}</code>` : "—" }, { t: "Servicio", k: "servicio" }, { t: "Cobro", k: "cobro" }, { t: "Folio", k: "folio" }, { t: "Estado", k: "estado", f: (r) => `<span style="font-size:12px">${esc(r.estado || "")}</span>` }], d.movimientos || [], { titulo: "Movimientos de equipos", sub: "Hoja MOVIMIENTOS_EQUIPOS de la planilla de facturación." })}`;
+      // Cuadre: equipos facturados del mes (planilla) frente a equipos en la plataforma (core_v124)
+      try {
+        const q = await rpc("app_bgps_equipos"), t = q.totales || {}, fotoTxt = q.plataforma_foto ? new Date(q.plataforma_foto).toLocaleDateString("es-CL", { day: "numeric", month: "short" }) : "sin foto";
+        const difCol = (r) => r.diferencia === 0 ? '<span class="faint">0</span>' : `<b style="color:${r.diferencia > 0 ? "var(--warn, #b7791f)" : "var(--bad, #c0392b)"}">${r.diferencia > 0 ? "+" : ""}${num(r.diferencia)}</b>`;
+        $("#bg-cuadre").innerHTML = `<div class="kpis">
+            ${kpi(`Facturados en ${mesTxt(q.mes)}`, num((t.facturados || 0) + (t.camaras || 0)), `${num(t.facturados)} GPS + ${num(t.camaras)} cámaras · ${num(t.clientes_facturados)} clientes`)}
+            ${kpi("Suspendidos facturados", num(t.suspendidos), "cobro reducido, equipo instalado")}
+            ${kpi("En la plataforma", num(t.plataforma_total), `foto del ${fotoTxt} · ${num(t.plataforma_activos)} con señal`)}
+            ${kpi("Diferencia", (t.diferencia > 0 ? "+" : "") + num(t.diferencia), "plataforma − (facturados + suspendidos)", t.diferencia ? "warn" : "")}</div>
+          ${tabla("bg-cuadre-t", [{ t: "Cliente", k: "empresa", f: ficha }, { t: "GPS", k: "facturados", n: 1, f: (r) => num(r.facturados) }, { t: "Cámaras", k: "camaras", n: 1, f: (r) => num(r.camaras) },
+            { t: "Suspendidos", k: "suspendidos", n: 1, f: (r) => num(r.suspendidos) }, { t: "En plataforma", k: "plataforma_total", n: 1, f: (r) => `${num(r.plataforma_total)}${r.plataforma_sin_datos ? ` <span class="faint">(${num(r.plataforma_sin_datos)} sin señal)</span>` : ""}` },
+            { t: "Diferencia", k: "diferencia", n: 1, f: difCol }, { t: "Motivo", k: "motivo", f: (r) => r.diferencia === 0 ? '<span class="faint">Cuadra</span>' : esc(r.motivo) }], q.filas || [],
+            { titulo: "Equipos facturados del mes frente a equipos en la plataforma", sub: `Facturados = líneas del mes en FACTURACION_MENSUAL (sin anuladas, excepciones ni por confirmar). Plataforma = última foto del panel de partner (${fotoTxt}); se actualiza al recargarla desde Chrome. Cada mes queda guardado en Core.` })}`;
+      } catch { /* sin cuadre: queda el resto de la pestaña */ }
     }
 
     if (tab === "stock") {
