@@ -4,11 +4,12 @@
 //  - Si la conversación está pausada, se corren al fin de la pausa. Si la tomó un humano o se cerró, se cancelan.
 //  - texto_libre / plantilla: Claude escribe UN mensaje que aporte algo nuevo. Con la ventana de 24 h abierta y la unidad
 //    en «activo» se envía; en «borrador» queda como borrador; si no se puede enviar, queda como tarea con el texto listo.
+//    Con wa.config.plantilla_seguimiento = activa, la ventana cerrada se resuelve con la plantilla aprobada por Meta.
 //  - marcar_perdida: la oportunidad pasa a perdida (sin_respuesta) si la unidad está en «activo»; si no, tarea.
 import type Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
 import { pensar } from "./cerebro.ts";
-import { enviarTexto, enviarDocumento, pausa } from "./kapso.ts";
+import { enviarTexto, enviarDocumento, enviarPlantilla, textoPlantilla, pausa } from "./kapso.ts";
 import { HERRAMIENTAS, crearEjecutor, type Conversacion } from "./herramientas.ts";
 import { enviarCorreoCotizacion } from "./correo.ts";
 
@@ -50,7 +51,23 @@ async function historialTexto(sql: Sql, convId: string): Promise<Anthropic.Messa
   return out;
 }
 
-function instruccion(s: any, horas: number, conPdf = false): string {
+// Datos de la plantilla de seguimiento (wa.config.plantilla_seguimiento = 'activa' cuando Meta la aprueba). Sin nombre o
+// sin auto no se usa: el seguimiento queda como tarea, igual que antes.
+function datosPlantilla(c: any): { nombre: string; auto: string } | null {
+  const f = c.ficha ?? {};
+  const nombre = (String(f.nombre ?? c.nombre ?? "").match(/\p{L}+/u) ?? [""])[0];
+  const auto = [f.marca, f.modelo].filter(Boolean).join(" ").trim();
+  return nombre.length > 1 && auto && (c.unidad ?? "carclass") === "carclass" ? { nombre, auto } : null;
+}
+// Una plantilla llega sin que el cliente haya escrito: solo de lunes a sábado entre 9:00 y 20:00 de Chile
+function horarioPlantilla(): boolean {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+  const v = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return v("weekday") !== "Sun" && Number(v("hour")) >= 9 && Number(v("hour")) < 20;
+}
+const APROBADO = /^Texto aprobado por Felipe:\s*/;
+
+function instruccion(s: any, horas: number, conPdf = false, plantilla = false): string {
   if (conPdf) return [
     "[Instrucción interna de seguimiento — no la escribió el cliente]",
     `El cliente no ha respondido desde nuestro último mensaje (hace unas ${horas} horas).`,
@@ -65,6 +82,7 @@ function instruccion(s: any, horas: number, conPdf = false): string {
     "Escribe UN mensaje breve de seguimiento (1 a 3 líneas, una sola burbuja), cálido y sin presión, que aporte algo nuevo.",
     s.idea ? `Idea para aportar: ${s.idea}` : "",
     "Nunca preguntes «¿viste la cotización?» ni repitas la cotización completa. No prometas enviar fotos ni nada que no puedas mandar ahora mismo; si aún no compartiste la página web del servicio, puedes compartirla.",
+    plantilla ? "El mensaje va dentro de una plantilla que ya saluda por su nombre, menciona la cotización de su auto y cierra ofreciendo dejarlo para más adelante: escribe SOLO la parte del medio, sin saludo ni despedida, en una línea de máximo 250 caracteres." : "",
     "No uses herramientas. Si ya no corresponde escribir (por ejemplo, el cliente dijo que no le interesa o pidió que no lo contacten), responde exactamente: OMITIR",
   ].filter(Boolean).join("\n");
 }
@@ -130,12 +148,20 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
     return "tarea: cerrar perdida";
   }
 
+  // Ventana de 24 h cerrada: se envía con la plantilla aprobada por Meta, si está activa y hay datos para llenarla
+  const abierta = c.ventana_hasta && new Date(c.ventana_hasta).getTime() > Date.now() + 60_000;
+  const tpl = !abierta && modo === "activo" && cfg.plantilla_seguimiento === "activa" ? datosPlantilla(c) : null;
+  if (tpl && !horarioPlantilla()) {
+    await sql`update wa.seguimientos set cuando = now() + interval '1 hour' where id = ${s.id}`;
+    return "pospuesto: fuera de horario";
+  }
+
   // Escribir el seguimiento
   const hist = await historialTexto(sql, c.id);
   const ultSalida = c.ultima_salida ? new Date(c.ultima_salida) : new Date(s.creado_en);
   const horas = Math.max(1, Math.round((Date.now() - ultSalida.getTime()) / 3_600_000));
   const conPdf = await cotizacionPendiente(sql, c);
-  const instr: Anthropic.ContentBlockParam = { type: "text", text: instruccion(s, horas, conPdf) };
+  const instr: Anthropic.ContentBlockParam = { type: "text", text: instruccion(s, horas, conPdf && !tpl, !!tpl) };
   const ult = hist[hist.length - 1];
   if (ult && ult.role === "user") (ult.content as Anthropic.ContentBlockParam[]).push(instr);
   else hist.push({ role: "user", content: [instr] });
@@ -149,7 +175,9 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
   const ventanaYa = c.ventana_hasta && new Date(c.ventana_hasta).getTime() > Date.now() + 60_000;
   const usarPdf = conPdf && modo === "activo" && ventanaYa;
   const ejec = crearEjecutor({ sql, conv, modo });
-  const salida = await pensar({
+  // Un texto que Felipe ya aprobó sale tal cual, sin pasar por el modelo
+  const aprobado = APROBADO.test(String(s.idea ?? "")) ? String(s.idea).replace(APROBADO, "").trim() : null;
+  const salida: any = aprobado ? null : await pensar({
     client, modelo: cfg.agente_modelo || undefined, system,
     herramientas: usarPdf ? HERRAMIENTAS.filter((h) => HERR_SEGUIMIENTO.has(h.name)) : [], historial: hist,
     contexto: {
@@ -162,20 +190,23 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
       : async () => ({ ok: false, error: "Sin herramientas en un seguimiento" }),
     maxIteraciones: usarPdf ? 4 : 2,
   });
-  await sql`insert into wa.agente_log (conversacion_id, modelo, modo, tokens_in, tokens_out, cache_read, cache_write, costo_usd, iteraciones, herramientas, stop_reason)
+  if (salida) await sql`insert into wa.agente_log (conversacion_id, modelo, modo, tokens_in, tokens_out, cache_read, cache_write, costo_usd, iteraciones, herramientas, stop_reason)
             values (${c.id}::uuid, ${salida.modelo}, ${"seguimiento:" + modo}, ${salida.uso.input}, ${salida.uso.output}, ${salida.uso.cache_read},
                     ${salida.uso.cache_write}, ${salida.uso.costo_usd}, ${salida.iteraciones}, ${(salida.acciones ?? []).map((a: any) => a.herramienta)}, ${salida.stop_reason})`;
-  const mensajes = salida.mensajes.filter((m) => m.trim().toUpperCase() !== "OMITIR");
+  let mensajes: string[] = aprobado ? [aprobado] : salida.mensajes.filter((m: string) => m.trim().toUpperCase() !== "OMITIR");
   if (mensajes.length === 0) { await fin("omitido"); return "omitido por el asesor"; }
 
   const ventanaAbierta = c.ventana_hasta && new Date(c.ventana_hasta).getTime() > Date.now() + 60_000;
-  if (modo === "activo" && ventanaAbierta) {
+  // Meta no acepta saltos de línea en las variables de una plantilla
+  const valores = tpl && mensajes.length ? [tpl.nombre, tpl.auto, mensajes.join(" ").replace(/\s+/g, " ").trim()] : null;
+  if (valores) mensajes = [textoPlantilla(valores)];
+  if (modo === "activo" && (ventanaAbierta || valores)) {
     const pnid = c.phone_number_id || cfg.phone_number_id;
     for (let i = 0; i < mensajes.length; i++) {
       if (i > 0) await pausa();
       let wamid: string | null;
       try {
-        ({ wamid } = await enviarTexto(pnid, c.wa_usuario, mensajes[i]));
+        ({ wamid } = valores ? await enviarPlantilla(pnid, c.wa_usuario, valores) : await enviarTexto(pnid, c.wa_usuario, mensajes[i]));
       } catch (e) {
         // Un envío fallido no puede quedar en silencio (antes se reintentaba cada 10 min sin aviso): se registra el error
         // y el texto queda como borrador para que Felipe lo envíe desde su WhatsApp, con aviso.
@@ -194,14 +225,14 @@ async function uno(sql: Sql, client: Anthropic, cfg: Record<string, string>, sys
         return `seguimiento no enviado: ${msg.slice(0, 80)}`;
       }
       await sql`insert into wa.mensajes (wamid, conversacion_id, direccion, tipo, texto, enviado_en)
-                values (${wamid}, ${c.id}::uuid, 'saliente_api', 'text', ${mensajes[i]}, now())`;
+                values (${wamid}, ${c.id}::uuid, 'saliente_api', ${valores ? "template" : "text"}, ${mensajes[i]}, now())`;
       if (c.oportunidad_id) {
         await sql`select core.api_registrar_actividad(${sql.json({ oportunidad_id: c.oportunidad_id, tipo: "whatsapp", resultado: "seguimiento", nota: mensajes[i] } as any)}, ${AUTOR})`;
       }
     }
     // Documento de cotización armado en el seguimiento (después del texto) + correo si lo tenemos
     let docs = 0;
-    for (const a of (salida.acciones ?? []) as any[]) {
+    for (const a of (salida?.acciones ?? []) as any[]) {
       const d = a.resultado?.ok ? a.resultado?.data?.documento : null;
       if (!d?.url) continue;
       await pausa(1500, 2500);

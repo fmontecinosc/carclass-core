@@ -6,7 +6,7 @@ import postgres from "npm:postgres@3.4.4";
 import { pensar, MODELO_POR_DEFECTO, type Contexto } from "./cerebro.ts";
 import { HERRAMIENTAS, crearEjecutor, type Conversacion } from "./herramientas.ts";
 import { promptSistema } from "./prompt.ts";
-import { enviarTexto, enviarDocumento, descargarMedia, pausa } from "./kapso.ts";
+import { enviarTexto, enviarDocumento, descargarMedia, pausa, plantillas } from "./kapso.ts";
 import { procesarSeguimientos } from "./seguimientos.ts";
 import { simular } from "./simular.ts";
 import { supervisor } from "./supervisor.ts";
@@ -286,6 +286,12 @@ Deno.serve(async (req) => {
     if (!seguroIgual(req.headers.get("x-agente-secret") ?? "", cfg.agente_secret ?? "")) return new Response("No autorizado", { status: 401 });
     // Simulador de conversaciones (reemplaza la función wa-simular)
     if (new URL(req.url).pathname.endsWith("/simular")) return await simular(sql, client, cfg, req);
+
+    // Plantillas de WhatsApp: GET = estado en Meta, POST = enviar la de seguimiento a revisión
+    if (new URL(req.url).pathname.endsWith("/plantillas")) {
+      const p = await plantillas(cfg.waba_id, req.method === "POST");
+      return new Response(JSON.stringify(p.body), { status: p.status, headers: { "content-type": "application/json" } });
+    }
 
     const tomados = await sql`select * from wa.tomar_cola(3)`;
     const resultados: string[] = [];
