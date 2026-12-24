@@ -20,6 +20,8 @@ export interface Conversacion {
   nombre: string | null;
   telefono_norm: string | null;
   ficha: Record<string, unknown>;
+  // traspasar_humano la marca; index.ts pone la pausa de 12 h después de enviar el último mensaje del asesor
+  traspasada?: boolean;
 }
 
 export interface OpcionesEjecutor {
@@ -906,7 +908,8 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         descripcion: i.nota, unidad: conv.unidad ?? "grupo", responsable: "Felipe",
         vence: partesChile(ahora).fecha, prioridad: i.prioridad ?? "alta", oportunidad_id: conv.oportunidad_id, empresa_id: conv.empresa_id,
       } as any)}, ${AUTOR})`;
-      await sql`update wa.conversaciones set agente_pausado_hasta = now() + interval '12 hours' where id = ${conv.id}::uuid`;
+      // La pausa no se pone aquí: bloqueaba la propia despedida del asesor (caso Elantra 23-dic)
+      conv.traspasada = true;
       if (conv.oportunidad_id) {
         await sql`insert into crm.actividades (oportunidad_id, empresa_id, tipo, resultado, nota, autor)
                   values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'nota', 'traspaso', ${`${i.motivo}: ${i.nota}`}, ${AUTOR})`;

@@ -93,7 +93,8 @@ async function armarHistorial(convId: string): Promise<Anthropic.MessageParam[] 
 
 // Justo antes de enviar (el modelo puede tardar un minuto): si Felipe tomó o respondió el chat mientras el asesor
 // pensaba, no se envía nada (caso 14-dic: el asesor habló encima de Felipe). Si el cliente escribió de nuevo antes de
-// la primera burbuja, se deja para el próximo turno, que responde con todo el contexto.
+// la primera burbuja, se deja para el próximo turno, que responde con todo el contexto (salvo en un traspaso: queda en
+// pausa y no hay próximo turno, así que la despedida sale igual).
 async function puedeEnviar(convId: string, desde: Date, primera: boolean): Promise<string | null> {
   const r: any = (await sql`
     select c.agente_activo, c.agente_pausado_hasta,
@@ -167,6 +168,12 @@ async function procesar(convId: string, desde: Date, cfg: Record<string, string>
     ejecutar: crearEjecutor({ sql, conv, modo }),
   });
 
+  // Traspaso a Felipe: la pausa va después de enviar. Antes bloquea la despedida y, además, el disparador
+  // wa.cerrar_tareas_al_responder tomaría ese mensaje como respuesta de Felipe y cerraría la tarea del traspaso.
+  const pausarSiTraspaso = async () => {
+    if (conv.traspasada) await sql`update wa.conversaciones set agente_pausado_hasta = now() + interval '12 hours' where id = ${convId}::uuid`;
+  };
+
   // Cualquier borrador anterior de esta conversación queda reemplazado por el nuevo
   await sql`update wa.borradores set estado = 'vencido', resuelto_en = now(), resuelto_por = 'reemplazado'
             where conversacion_id = ${convId}::uuid and estado = 'pendiente'`;
@@ -177,14 +184,19 @@ async function procesar(convId: string, desde: Date, cfg: Record<string, string>
       let corte: string | null = null;
       for (let i = 0; i < salida.mensajes.length; i++) {
         if (i > 0) await pausa();
-        corte = await puedeEnviar(convId, desde, i === 0);
+        corte = await puedeEnviar(convId, desde, i === 0 && !conv.traspasada);
         if (corte) break;
         const texto = salida.mensajes[i];
         let wamid: string | null;
         try {
           ({ wamid } = await enviarTexto(pnid, c.wa_usuario, texto));
         } catch (e) {
-          if (!esLimiteKapso(e)) throw e;
+          if (!esLimiteKapso(e)) {
+            // Si ya salió una burbuja, el reintento no vuelve a responder: se deja la pausa puesta
+            if (i > 0) await pausarSiTraspaso();
+            throw e;
+          }
+          await pausarSiTraspaso();
           // Sin cupo en Kapso: lo que falta queda como borrador para enviarlo desde el teléfono, y se avisa una vez
           await sql`insert into wa.borradores (conversacion_id, mensajes, acciones)
                     values (${convId}::uuid, ${sql.json(salida.mensajes.slice(i) as any)}, ${sql.json(salida.acciones as any)})`;
@@ -199,6 +211,7 @@ async function procesar(convId: string, desde: Date, cfg: Record<string, string>
         }
       }
       if (corte) {
+        await pausarSiTraspaso();
         await sql`insert into wa.agente_log (conversacion_id, modo, herramientas, error)
                   values (${convId}::uuid, ${modo}, ${salida.acciones.map((a) => a.herramienta)}, ${`no enviado: ${corte}`})`;
         if (corte === "mensaje nuevo del cliente") return "esperando mensaje nuevo";
@@ -238,6 +251,7 @@ async function procesar(convId: string, desde: Date, cfg: Record<string, string>
     }
     // observar: no se envía ni se guarda borrador
   }
+  await pausarSiTraspaso();
 
   await sql`insert into wa.agente_log (conversacion_id, modelo, modo, tokens_in, tokens_out, cache_read, cache_write, costo_usd, latencia_ms, iteraciones, herramientas, stop_reason)
             values (${convId}::uuid, ${salida.modelo}, ${modo}, ${salida.uso.input}, ${salida.uso.output}, ${salida.uso.cache_read}, ${salida.uso.cache_write},
