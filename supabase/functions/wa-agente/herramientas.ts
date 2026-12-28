@@ -508,7 +508,8 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       // Sin planilla exacta: precios por pieza del catálogo web XPEL de Hiendcar para ese modelo y año (Felipe 20-dic lo
       // autorizó como fuente). Vale más que la planilla de otra versión; de esa solo se usa la foto.
       if (filas.length === 0 || aproximado) {
-        const cw = await buscarCatalogo(String(i.marca ?? ""), String(i.modelo ?? ""), Number(i.anio) || null, normModelo).catch(() => null);
+        const cw = await buscarCatalogo(String(i.marca ?? ""), String(i.modelo ?? ""), Number(i.anio) || null, normModelo)
+          .catch((e) => { console.error("catálogo XPEL:", String(e)); return null; });
         if (cw?.frontal) {
           const u = (n: number | null) => n ? redondearMil(n / 0.7) : null;
           const directo = (await parametro(sql, "carclass.ppf_catalogo_envio").catch(() => null)) === "directo";
@@ -607,8 +608,10 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       const cat = await sql`select codigo, precio from crm.catalogo where activo and unidad = 'carclass' and codigo = 'ceramico_4'`;
       const cer4 = Number(cat[0]?.precio ?? 450000);
       const k5g = Number(g.kit_frontal_5_piezas) || null, k5u = Number(u.kit_frontal_5_piezas) || null;
-      // Regla 11-dic: un completo Gloss menor a 1,25× el kit frontal es una planilla incompleta: el Full queda «a confirmar»
-      const fullOk = !!(g.completo_exterior_wpf && k5g && g.completo_exterior_wpf >= 1.25 * k5g);
+      // Regla 11-dic: un completo Gloss casi igual al kit frontal es una planilla incompleta: el Full queda «a confirmar».
+      // 28-dic: el corte sube de 1,25 a 2 veces. Las planillas completas van de 2,1 veces hacia arriba; el Volvo S60 2019
+      // (1,56) no trae puertas ni maletero y salía como auto completo a $1.785.000.
+      const fullOk = !!(g.completo_exterior_wpf && k5g && g.completo_exterior_wpf >= 2 * k5g);
       let rec: string = i.recomendado ?? "frontal_ceramico";
       if (rec === "full" && !fullOk) return { ok: false, error: "El PPF Full de esta planilla no es confiable (casi igual al kit frontal).", instruccion: "No envíes PDF: di que confirmas el valor del PPF completo con el taller y traspasa a Felipe." };
       if (!k5g) rec = fullOk ? "full" : rec;
