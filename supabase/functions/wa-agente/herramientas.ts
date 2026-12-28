@@ -4,6 +4,8 @@ import type Anthropic from "npm:@anthropic-ai/sdk@0.136.0";
 import type postgres from "npm:postgres@3.4.4";
 import { HERRAMIENTAS_NOM, NOM_SOLO_LECTURA, crearNom } from "./nom.ts";
 import { correoCliente, enviarCorreoCotizacion } from "./correo.ts";
+import { baseModelo } from "./calce-ppf.ts";
+import { buscarCatalogo } from "./catalogo-xpel.ts";
 import { pdfCotizacion, pdfPpfOficial, extrasPlanilla, subirDocumento, nombreDoc, modeloCorto, clienteCorto, servicioCorto } from "./documentos.ts";
 
 type Sql = ReturnType<typeof postgres>;
@@ -478,11 +480,14 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       // como valor aproximado. Se quitan carrocería, puertas y año, y se prueba de nuevo (con y sin marca).
       let aproximado = false;
       if (filas.length === 0) {
-        const CARROCERIA = /^(sedan|hatchback|hatch|hb|coupe|sportback|cabrio|cabriolet|convertible|roadster|spyder|spider|touring|suv|puertas|ptas|\d{1}p|\d{1}|\d{4})$/;
-        const base = palabras.map((w) => w.replace(/^([a-z]+)\d$/, (m, a) => (/^(jcw|cooper)$/.test(a) ? a : m))).filter((w) => !CARROCERIA.test(w));
-        if (base.length && base.length < palabras.length) {
+        // Se separan marca y modelo («mazda3» lleva los dos). Nunca se busca solo por la marca: el 28-dic un Peugeot
+        // 5008 calzó con la planilla del 3008 porque «5008» se quitaba como si fuera un año.
+        const nM = normModelo(String(i.marca ?? "")).split(" ").filter(Boolean).length;
+        const pegado = nM > 0 && palabras[nM - 1] !== crudas[nM - 1];
+        const limpias = palabras.map((w) => w.replace(/^(jcw|cooper)\d$/, "$1"));
+        const base = baseModelo(limpias.slice(0, pegado ? nM - 1 : nM), limpias.slice(pegado ? nM - 1 : nM), Number(i.anio) || null);
+        if (base) {
           filas = afinar(await buscar(base), base);
-          if (filas.length === 0 && base.length > 1) filas = afinar(await buscar(base.slice(1)), base.slice(1));
           aproximado = filas.length > 0;
         }
       }
@@ -500,6 +505,27 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       }
       const cat = await sql`select codigo, precio from crm.catalogo where activo and unidad = 'carclass' and codigo in ('ceramico_4','laminas','laminas_8','ppf_frontal','ppf_frontal_reducido','shield','protection_pack')`;
       const precio = (c: string) => Number(cat.find((x: any) => x.codigo === c)?.precio ?? 0);
+      // Sin planilla exacta: precios por pieza del catálogo web XPEL de Hiendcar para ese modelo y año (Felipe 20-dic lo
+      // autorizó como fuente). Vale más que la planilla de otra versión; de esa solo se usa la foto.
+      if (filas.length === 0 || aproximado) {
+        const cw = await buscarCatalogo(String(i.marca ?? ""), String(i.modelo ?? ""), Number(i.anio) || null, normModelo).catch(() => null);
+        if (cw?.frontal) {
+          const u = (n: number | null) => n ? redondearMil(n / 0.7) : null;
+          const directo = (await parametro(sql, "carclass.ppf_catalogo_envio").catch(() => null)) === "directo";
+          return {
+            ok: true,
+            data: {
+              encontrado: true, aproximado: false, fuente: "catalogo_xpel", por_aprobar: !directo,
+              instruccion: "Hay precio para este auto. Llama enviar_cotizacion_ppf en este mismo turno; no escribas valores en el texto antes de eso ni uses traspasar_humano por falta de planilla.",
+              modelo_planilla: `catálogo XPEL ${cw.modelo}`, planilla_id: null, foto_planilla_id: filas[0]?.drive_file_id ?? null, foto_de: filas[0]?.modelo ?? null, piezas: cw.piezas,
+              otros_modelos_parecidos: [], moneda: "CLP con IVA, instalación incluida",
+              xpel_gloss: { kit_frontal_reducido: cw.reducido, kit_frontal_5_piezas: cw.frontal, completo_exterior_wpf: cw.completo },
+              xpel_ultimate_o_stealth_solo_si_lo_pide: { kit_frontal_reducido: u(cw.reducido), kit_frontal_5_piezas: u(cw.frontal), completo_exterior_wpf: u(cw.completo) },
+              ppf_total: cw.completo ? "El PPF total va en el PDF, sujeto a revisión del auto en la recepción." : "El catálogo no trae todas las piezas del auto completo: en el PDF va «a confirmar».",
+            },
+          };
+        }
+      }
       if (filas.length === 0) {
         // Estimado: mediana del kit frontal Gloss de la misma marca en planillas recientes; si no hay, el referencial del catálogo
         const marca = normModelo(String(i.marca ?? "")).split(" ")[0] ?? "";
@@ -635,8 +661,10 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       const EXTRA_CORREO = pedirCorreo ? " En el mismo mensaje pide su correo para enviarle también la cotización formal por correo (si prefiere no darlo, no insistas)." : " Menciona que también se la envías a su correo.";
       // Felipe 18-dic: la cotización sale SIEMPRE con foto y en el formato oficial. Si la planilla aún no tiene foto
       // cargada en el repo, no se envía PDF: se da el valor en el texto y se traspasa a Felipe para que la mande él.
-      const ex = await extrasPlanilla(d.planilla_id);
-      if (!ex.foto) {
+      const catalogo = d.fuente === "catalogo_xpel";
+      const ex = await extrasPlanilla(catalogo ? d.foto_planilla_id : d.planilla_id);
+      if (catalogo) ex.piezas = d.piezas ?? [];
+      if (!ex.foto && !catalogo) {
         if (escribir) {
           const titulo = `[PPF] Enviar cotización oficial · ${vehiculo}`;
           const ya = await sql`select 1 from ops.tareas where titulo = ${titulo} and estado in ('pendiente','en_curso') limit 1`.catch(() => []);
@@ -658,8 +686,8 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       const INSTR = `El PDF se envía después de tu mensaje. En el texto da solo tu recomendación (${elegida.corto}, ${clp(elegida.gloss)} con IVA e instalación) y di que en el documento van las otras opciones; no copies la tabla.`;
       // Felipe 19-dic: si no tenemos la planilla exacta (se usa la de otra carrocería o versión), la cotización es
       // APROXIMADA y no sale sin su aprobación: queda «por aprobar» en Core con aviso al teléfono.
-      const porAprobar = !!d.aproximado;
-      const INSTR_APROB = "La cotización quedó en revisión de Felipe porque es aproximada (no tenemos la planilla exacta de este auto) y NO se envía todavía. Dile al cliente en una línea que le estás terminando de preparar la cotización con el detalle completo y se la envías en breve" +
+      const porAprobar = !!d.aproximado || !!d.por_aprobar;
+      const INSTR_APROB = "La cotización quedó en revisión de Felipe (no tenemos la planilla del taller para este auto) y NO se envía todavía. Dile al cliente en una línea que le estás terminando de preparar la cotización con el detalle completo y se la envías en breve" +
         (correoCliente(conv.ficha) ? " por aquí y a su correo" : " por aquí (y pídele su correo para enviársela también por correo)") + ". No des todavía el total, el detalle ni plazos como «hoy mismo». Aprovecha de avanzar: comuna, si prefiere evaluar el auto en persona o cuándo le gustaría hacerlo.";
       if (!escribir) return { ok: true, data: { simulado: true, ...(porAprobar ? { por_aprobar: true, instruccion: INSTR_APROB } : { documento: archivo, resumen, instruccion: INSTR + (conv.ficha?.sin_correo ? "" : EXTRA_CORREO) }) } };
 
@@ -672,6 +700,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       const planillaN = normModelo(String(d.modelo_planilla)).replace(/\s/g, "");
       const calza = normModelo(String(i.modelo)).split(" ").filter(Boolean).every((w) => planillaN.includes(w));
       const notaIzq = d.aproximado ? `Cotización aproximada: no tenemos aún la planilla XPEL exacta de tu ${vehiculo}; los valores son de ${d.modelo_planilla} y se confirman al revisar el auto en la recepción.`
+        : catalogo ? `Valores según el ${d.modelo_planilla}; se confirman con la versión de tu auto en la recepción.`
         : calza ? "Precios sujetos a revisión del auto en la recepción."
         : `Precios según la planilla XPEL de ${d.modelo_planilla}; se confirman al revisar el auto en la recepción.`;
       // Número correlativo CC-AAMM-NNN (el mayor del mes + 1) y registro en Core
@@ -680,7 +709,7 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       const numero = `CC-${yymm}-${String(mx[0].n).padStart(3, "0")}`;
       const bytes = await pdfPpfOficial({
         titulo_pdf: `Cotización PPF ${vehiculo}${nombreCli ? ` · ${nombreCli}` : ""} · Carclass`, numero, fecha: larga(hoy), valida: larga(vig),
-        foto: ex.foto, foto_credito: d.aproximado ? `Imagen referencial · ${d.modelo_planilla}` : undefined, cliente, recomendado_titulo: `Recomendado: ${elegida.corto} · ${clp(elegida.gloss)}`,
+        foto: ex.foto, foto_credito: d.aproximado ? `Imagen referencial · ${d.modelo_planilla}` : catalogo && d.foto_de ? `Imagen referencial · ${d.foto_de}` : undefined, cliente, recomendado_titulo: `Recomendado: ${elegida.corto} · ${clp(elegida.gloss)}`,
         recomendado_texto: String(i.motivo ?? "").trim() || elegida.motivo, alternativas, nota_izq: notaIzq, kits, piezas: ex.piezas,
         ...(d.aproximado ? { etiqueta: "COTIZACIÓN APROXIMADA" } : {}),
       });
@@ -692,13 +721,13 @@ export function crearEjecutor(o: OpcionesEjecutor) {
         values (${conv.oportunidad_id}::uuid, ${conv.empresa_id}::uuid, 'carclass', ${numero}, ${hoy}::date, ${vig}::date,
                 ${sql.json({ v: 2, tipo: "ppf_oficial", auto: vehiculo, cliente: { nombre: nombreCli || null, email }, planilla: d.modelo_planilla,
                              recomendado: rec, kits, alternativas, origen: "asesor",
-                             ...(porAprobar ? { aprobacion: "pendiente", motivo_aprobacion: `Aproximada: planilla de ${d.modelo_planilla}` } : {}) } as any)},
+                             ...(porAprobar ? { aprobacion: "pendiente", motivo_aprobacion: catalogo ? `Sin planilla: precios del ${d.modelo_planilla}` : `Aproximada: planilla de ${d.modelo_planilla}` } : {}) } as any)},
                 ${elegida.gloss ?? 0}, ${Math.round((elegida.gloss ?? 0) / 1.19)}, ${estado}, ${url}, ${crypto.randomUUID().replace(/-/g, "")}, ${AUTOR},
                 ${estado === "enviada" ? sql`now()` : null})
         returning id`;
       if (porAprobar) {
-        await sql`select core.push(${`Cotización aproximada por aprobar · ${clienteCorto(nombreCli)}`},
-                                   ${`${numero} · ${vehiculo} con planilla de ${d.modelo_planilla} · ${clp(elegida.gloss)}. Revísala y apruébala en Conversaciones → Instrucciones.`},
+        await sql`select core.push(${`Cotización PPF por aprobar · ${clienteCorto(nombreCli)}`},
+                                   ${`${numero} · ${vehiculo} con ${catalogo ? "" : "planilla de "}${d.modelo_planilla} · ${clp(elegida.gloss)}. Revísala y apruébala en Conversaciones → Instrucciones.`},
                                    ${`#/conversaciones/${conv.id}`}, ${`cot_aprobar:${ins[0].id}`})`;
         if (conv.oportunidad_id) {
           await sql`insert into crm.actividades (oportunidad_id, empresa_id, tipo, resultado, nota, autor)
