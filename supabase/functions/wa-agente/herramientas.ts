@@ -575,6 +575,9 @@ export function crearEjecutor(o: OpcionesEjecutor) {
       }
       const kit = (mat: string, k: string) => Number(elegido.find((f: any) => f.material === mat && f.kit === k)?.precio_publico ?? 0) || null;
       const kit5g = kit("gloss", "kit_frontal_5");
+      // Mismo corte que enviar_cotizacion_ppf: si la planilla no trae el auto completo, el asesor ni siquiera ve ese valor
+      const fullG = kit("gloss", "completo_wpf");
+      const fullOk = !!(fullG && kit5g && fullG >= 2 * kit5g);
       const desc = 0.95;
       const cer4 = precio("ceramico_4"), lam4 = precio("laminas");
       return {
@@ -587,14 +590,14 @@ export function crearEjecutor(o: OpcionesEjecutor) {
           planilla_id: elegido[0].drive_file_id,
           otros_modelos_parecidos: candidatos.length > 1 ? candidatos.filter((c) => c !== elegido).map((c) => c[0].modelo).slice(0, 4) : [],
           moneda: "CLP con IVA, instalación incluida",
-          xpel_gloss: { kit_frontal_reducido: kit("gloss", "kit_frontal_reducido"), kit_frontal_5_piezas: kit5g, completo_exterior_wpf: kit("gloss", "completo_wpf") },
-          xpel_ultimate_o_stealth_solo_si_lo_pide: { kit_frontal_reducido: kit("ultimate_stealth", "kit_frontal_reducido"), kit_frontal_5_piezas: kit("ultimate_stealth", "kit_frontal_5"), completo_exterior_wpf: kit("ultimate_stealth", "completo_wpf") },
+          xpel_gloss: { kit_frontal_reducido: kit("gloss", "kit_frontal_reducido"), kit_frontal_5_piezas: kit5g, completo_exterior_wpf: fullOk ? fullG : null },
+          xpel_ultimate_o_stealth_solo_si_lo_pide: { kit_frontal_reducido: kit("ultimate_stealth", "kit_frontal_reducido"), kit_frontal_5_piezas: kit("ultimate_stealth", "kit_frontal_5"), completo_exterior_wpf: fullOk ? kit("ultimate_stealth", "completo_wpf") : null },
           paquetes: kit5g ? {
             carclass_shield: redondearMil((kit5g + cer4) * desc),
             carclass_protection_pack_laminas_4_micras: redondearMil((kit5g + cer4 + lam4) * desc),
             nota: "Paquetes con su descuento ya incluido. Sin descuentos adicionales.",
           } : null,
-          ppf_total: "El PPF total es el completo exterior de esta planilla (va en el PDF): da ese valor si lo piden, sujeto a revisión del auto en la recepción. No traspases por eso.",
+          ppf_total: !fullOk ? "Esta planilla solo trae la parte delantera: envía igual el PDF con el kit frontal (el Full sale «a confirmar») y, si pide el auto completo, di que Felipe le confirma ese valor. No des ninguna cifra del auto completo." : "El PPF total es el completo exterior de esta planilla (va en el PDF): da ese valor si lo piden, sujeto a revisión del auto en la recepción. No traspases por eso.",
         },
       };
     },
