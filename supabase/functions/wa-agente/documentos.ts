@@ -422,6 +422,8 @@ export interface DatosPpfOficial {
   alternativas: AltOficial[]; nota_izq?: string | null;
   kits: KitOficial[]; piezas: [string, number, number][];
   pie_izq?: string[]; condiciones?: string[];
+  // Cotización sin PPF (sellado cerámico): banda superior, título de tabla, una sola columna de valor (kits con «unico») y bloques de texto
+  encabezado?: [string, string]; tabla_titulo?: string; una_columna?: [string, string, string]; detalle_tabla?: [string, string[]][];
   etiqueta?: string;   // encabezado; por defecto «COTIZACIÓN» (ej. «COTIZACIÓN APROXIMADA»)
 }
 
@@ -488,7 +490,8 @@ export async function pdfPpfOficial(d: DatosPpfOficial): Promise<Uint8Array> {
   // Banda superior
   const hh = 84;
   page.drawRectangle({ x: 0, y: H - hh, width: W, height: hh, color: NEGRO });
-  spaced(Mg, H - 37, "PPF", B, 12.5, 0.6, "l", BLANCO); spaced(Mg, H - 54, "PROTECCIÓN DE PINTURA", B, 12.5, 0.6, "l", BLANCO);
+  const [enc1, enc2] = d.encabezado ?? ["PPF", "PROTECCIÓN DE PINTURA"];
+  spaced(Mg, H - 37, enc1, B, 12.5, 0.6, "l", BLANCO); spaced(Mg, H - 54, enc2, B, 12.5, 0.6, "l", BLANCO);
   const logo = await png(asset("cotizacion-ppf/logo_carclass_blanco.png"));
   if (logo) page.drawImage(logo, { x: W / 2 - 29, y: H - hh + 13, width: 58, height: 58 });
   else drawC("CARCLASS", W / 2, H - hh / 2 - 6, B, 18, BLANCO);
@@ -553,8 +556,8 @@ export async function pdfPpfOficial(d: DatosPpfOficial): Promise<Uint8Array> {
   const RX = LX + LW + 20, RW = W - Mg - RX, C1 = RX + RW - 80, C2 = RX + RW - 6;
   const th = 40;
   page.drawRectangle({ x: RX, y: top - th, width: RW, height: th, color: NEGRO });
-  spaced(RX + 6, top - th / 2 - 3, "PROTECCIÓN DE PINTURA · PPF XPEL", B, 7, 0.6, "l", BLANCO);
-  for (const [x, n1, n2, sub] of [[C1, "XPEL", "GLOSS", "brillante 6,8 mil"], [C2, "XPEL ULTIMATE", "PLUS", "brillante 7,6 mil"]] as [number, string, string, string][]) {
+  spaced(RX + 6, top - th / 2 - 3, d.tabla_titulo ?? "PROTECCIÓN DE PINTURA · PPF XPEL", B, 7, 0.6, "l", BLANCO);
+  for (const [x, n1, n2, sub] of (d.una_columna ? [[C2, ...d.una_columna]] : [[C1, "XPEL", "GLOSS", "brillante 6,8 mil"], [C2, "XPEL ULTIMATE", "PLUS", "brillante 7,6 mil"]]) as [number, string, string, string][]) {
     spaced(x, top - 12, n1, B, 6.8, 0.6, "r", BLANCO); spaced(x, top - 21, n2, B, 6.8, 0.6, "r", BLANCO); drawR(sub, x, top - 32, R, 6, BLANCO);
   }
   let ty = top - th;
@@ -567,7 +570,8 @@ export async function pdfPpfOficial(d: DatosPpfOficial): Promise<Uint8Array> {
     draw(k.nombre, RX + 6, ty - 12, R, 9);
     let yy = ty - 21;
     for (const ln of ls) { draw(ln, RX + 6, yy, R, 6.3, grey); yy -= 8; }
-    if (k.unico) drawC(money(k.unico), (C1 + C2) / 2 - 20, ty - h / 2 - 3, B, 9);
+    if (k.unico && d.una_columna) drawR(money(k.unico), C2, ty - h / 2 - 3, B, 9);
+    else if (k.unico) drawC(money(k.unico), (C1 + C2) / 2 - 20, ty - h / 2 - 3, B, 9);
     else {
       drawR(k.gloss ? money(k.gloss) : "a confirmar", C1, ty - h / 2 - 3, B, 9);
       drawR(k.ultimate ? money(k.ultimate) : "a confirmar", C2, ty - h / 2 - 3, B, 9);
@@ -580,6 +584,10 @@ export async function pdfPpfOficial(d: DatosPpfOficial): Promise<Uint8Array> {
     draw(p[0], RX + 6, ty + 4.5, R, 8);
     drawR(money(p[1]), C1, ty + 4.5, R, 8); drawR(money(p[2]), C2, ty + 4.5, R, 8, grey);
     hline(RX, RX + RW, ty);
+  }
+  for (const [titulo, filas] of d.detalle_tabla ?? []) {
+    ty -= 16; spaced(RX + 6, ty, titulo, B, 7, 0.6, "l", grey); ty -= 4;
+    for (const f of filas) for (const ln of wrap(f, RW - 12, R, 8)) { ty -= 13; draw(ln, RX + 6, ty + 2, R, 8); }
   }
 
   // Pie
